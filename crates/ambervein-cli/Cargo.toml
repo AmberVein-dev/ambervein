@@ -1,0 +1,20 @@
+[package]
+name = "ambervein-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+description = "AmberVein CLI and 20-tool local MCP server"
+
+[[bin]]
+name = "ambervein-cli"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap = { version = "4", features = ["derive"] }
+ambervein-core = { path = "../ambervein-core" }
+serde.workspace = true
+serde_json.workspace = true

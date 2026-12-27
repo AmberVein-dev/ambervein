@@ -1,0 +1,100 @@
+{
+    "repo_key":  "hono",
+    "project_name":  "hono",
+    "upstream_repo":  "https://github.com/honojs/hono",
+    "baseline_commit":  "e5918fd32b515eae9fdc6660b2213e301ff51aaf",
+    "coldstart_card":  "cards/hono_coldstart_card.md",
+    "tasks":  {
+                  "HONO_T1":  {
+                                  "id":  "HONO_T1",
+                                  "category":  "cross_layer_feature",
+                                  "title":  "默认响应头配置与 Context 多 Cookie 安全合并",
+                                  "golden_file":  "golden_tests/hono/HONO_T1.golden.test.ts",
+                                  "unit_tests":  [
+                                                     "src/hono.test.ts",
+                                                     "src/context.test.ts",
+                                                     "src/http-exception.test.ts"
+                                                 ],
+                                  "prompt":  "为 Hono 新增以下跨层响应头管理能力，并补充对应单元测试：\n\n1. 在 `HonoOptions`（`src/hono-base.ts`）中新增可选配置 `defaultHeaders?: HeadersInit | (() =\u003e HeadersInit)`：\n   - 当配置了 `defaultHeaders` 时，所有由 `HonoBase` 分发返回的响应（包括单 handler 快路径、多 middleware 组合路径、未命中 404、`HTTPException` 异常响应以及 `HEAD` 请求响应）均需自动补齐这些默认响应头；\n   - 默认头不得覆盖 handler 或中间件已经显式设置的同名响应头（大小写不敏感）；\n   - 若 `defaultHeaders` 或已有响应中包含多条 `Set-Cookie`，必须完整保留所有 `Set-Cookie`，不得互相覆盖；\n   - `HEAD` 请求响应必须保持空响应体且遵守原有资源释放行为。\n\n2. 在 `Context`（`src/context.ts`）上新增公开方法 `mergeHeaders(headers: HeadersInit): void`：\n   - 允许路由 handler 或中间件把一组外部 `Headers` / `[string, string][]` / `Record\u003cstring, string\u003e` 合并进当前响应；\n   - 必须同时兼容响应尚未定型（尚未创建 `c.res`）与响应已定型（已创建 `c.res`，包括响应头不可变的 `Response`）两种时机；\n   - 合并规则：对于 `set-cookie` 头必须追加保留全部值；对于其他同名头以传入的 `headers` 更新（或在未存在时写入）；不得破坏已有未消费响应体，也不得在不可变 `Response` 上抛出 TypeError。\n\n3. 保持完整的 TypeScript 类型推导与 `tsc -p tsconfig.spec.json --noEmit` 通过，并运行相关单元测试验证全部通过。"
+                              },
+                  "HONO_T2":  {
+                                  "id":  "HONO_T2",
+                                  "category":  "core_encapsulation_guardrail",
+                                  "title":  "热路径 URL 路径归一化与路由器原型链参数防护",
+                                  "golden_file":  "golden_tests/hono/HONO_T2.golden.test.ts",
+                                  "unit_tests":  [
+                                                     "src/utils/url.test.ts",
+                                                     "src/router/smart-router/router.test.ts",
+                                                     "src/router/trie-router/router.test.ts",
+                                                     "src/router/reg-exp-router/router.test.ts"
+                                                 ],
+                                  "prompt":  "为 Hono 的 URL 路径提取与路由器参数安全校验新增以下能力，并补充对应单元测试：\n\n1. 在 `src/utils/url.ts` 中新增并导出 `getNormalizedPath(request: Request): string`（设计用于直接传入 `new Hono({ getPath: getNormalizedPath })`）：\n   - 保持与同文件 `getPath(request)` 一致的轻量热路径实现风格与边缘运行时兼容性；\n   - 提取请求路径（自动剥离 query string `?` 与 fragment `#`，同时兼容完整 URL 和以 `/` 开头的相对路径）；\n   - 将路径中连续的多个斜杠折叠为单个斜杠（例如 `/api///users//profile` -\u003e `/api/users/profile`，`///` -\u003e `/`）；\n   - 安全解码路径中的合法百分号编码（例如 `/caf%C3%A9//menu` -\u003e `/café/menu`），但遇到非法百分号编码（例如 `%ZZ` 或非法 UTF-8 序列）时不得抛出未捕获异常，应安全保留无法解码的片段；\n   - 保留编码斜杠 `%2F` / `%2f`（不要将其解码为 `/` 导致路径分段被错误拆分），并保留字面量 `%25` 语义。\n\n2. 在 `src/router/utils.ts` 及相关路由器（`SmartRouter`、`RegExpRouter`、`TrieRouter`）中加强原型链保留参数名防护：\n   - 除已有的 `/:__proto__` 外，将 `/:constructor` 与 `/:prototype` 也纳入原型链保留动态参数拦截范围（含可选参数形式如 `/:constructor?`），注册或匹配时抛出 `UnsupportedPathError`；\n   - 确保正常的路由器降级链路（`RegExpRouter` 遇到不支持模式时降级到 `TrieRouter`）以及现有所有路由测试保持完整通过。\n\n3. 保持 `tsc -p tsconfig.spec.json --noEmit` 与相关单元测试全部通过。"
+                              }
+              },
+    "runs":  [
+                 {
+                     "run_id":  "H2_T1_neon_ctrl",
+                     "task_id":  "HONO_T1",
+                     "model":  "inherit",
+                     "model_label":  "Neon-Med",
+                     "group":  "control",
+                     "wave":  1
+                 },
+                 {
+                     "run_id":  "H2_T1_neon_av",
+                     "task_id":  "HONO_T1",
+                     "model":  "inherit",
+                     "model_label":  "Neon-Med",
+                     "group":  "treatment",
+                     "wave":  1
+                 },
+                 {
+                     "run_id":  "H2_T1_flash_ctrl",
+                     "task_id":  "HONO_T1",
+                     "model":  "flash",
+                     "model_label":  "Flash",
+                     "group":  "control",
+                     "wave":  1
+                 },
+                 {
+                     "run_id":  "H2_T1_flash_av",
+                     "task_id":  "HONO_T1",
+                     "model":  "flash",
+                     "model_label":  "Flash",
+                     "group":  "treatment",
+                     "wave":  1
+                 },
+                 {
+                     "run_id":  "H2_T2_neon_ctrl",
+                     "task_id":  "HONO_T2",
+                     "model":  "inherit",
+                     "model_label":  "Neon-Med",
+                     "group":  "control",
+                     "wave":  2
+                 },
+                 {
+                     "run_id":  "H2_T2_neon_av",
+                     "task_id":  "HONO_T2",
+                     "model":  "inherit",
+                     "model_label":  "Neon-Med",
+                     "group":  "treatment",
+                     "wave":  2
+                 },
+                 {
+                     "run_id":  "H2_T2_flash_ctrl",
+                     "task_id":  "HONO_T2",
+                     "model":  "flash",
+                     "model_label":  "Flash",
+                     "group":  "control",
+                     "wave":  2
+                 },
+                 {
+                     "run_id":  "H2_T2_flash_av",
+                     "task_id":  "HONO_T2",
+                     "model":  "flash",
+                     "model_label":  "Flash",
+                     "group":  "treatment",
+                     "wave":  2
+                 }
+             ]
+}

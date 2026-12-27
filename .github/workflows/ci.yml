@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-open-core:
+    name: Open Core Test & Clippy (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.os }}
+
+      - name: Run workspace unit & integration tests
+        run: cargo test --workspace --locked
+
+      - name: Run Clippy with -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Build release CLI & MCP server
+        run: cargo build --release --locked -p ambervein-cli
+
+      - name: Verify zero network dependencies & license hygiene
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          if cargo tree --workspace --locked | grep -E '(^| )(reqwest|ureq|hyper|tokio|curl) '; then
+            echo "::error::Disallowed network dependency detected in open-core crates"
+            exit 1
+          fi
+          if grep -rnE '(^|[^A-Za-z0-9_])(std::net|TcpStream|TcpListener|UdpSocket|ToSocketAddrs)\b' crates/; then
+            echo "::error::Disallowed standard-library networking usage detected in open-core crates"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, re, subprocess, sys
+          meta = json.loads(subprocess.check_output(["cargo", "metadata", "--format-version", "1", "--locked"]))
+          ws = set(meta["workspace_members"])
+          bad_re = re.compile(r"\b(AGPL|GPL|LGPL|MPL|SSPL|BUSL|PROPRIETARY|UNLICENSED)\b", re.I)
+          # Note: `r-efi` is `MIT OR Apache-2.0 OR LGPL-2.1-or-later`; allow OR expressions containing MIT or Apache-2.0
+          for p in meta["packages"]:
+              if p["id"] in ws:
+                  continue
+              lic = (p.get("license") or "").strip()
+              if not lic:
+                  print(f"ERROR: missing license for {p['name']}@{p['version']}", file=sys.stderr)
+                  sys.exit(1)
+              or_parts = [s.strip() for s in re.split(r"\s+OR\s+", lic)]
+              if any(re.fullmatch(r"(MIT|Apache-2\.0|BSD-2-Clause|BSD-3-Clause|ISC|Zlib|0BSD|Unlicense)", part, re.I) for part in or_parts):
+                  continue
+              if bad_re.search(lic):
+                  print(f"ERROR: disallowed license '{lic}' for {p['name']}@{p['version']}", file=sys.stderr)
+                  sys.exit(1)
+          print(f"License gate passed ({len(meta['packages']) - len(ws)} third-party crates)")
+          PY
+
+  msrv:
+    name: MSRV 1.89.0 Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust 1.89.0 toolchain
+        uses: dtolnay/rust-toolchain@1.89.0
+
+      - name: Cache Cargo artifacts (MSRV 1.89)
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: msrv-1.89
+
+      - name: Run workspace tests on MSRV 1.89.0
+        run: cargo test --workspace --locked

@@ -1,0 +1,18 @@
+AmberVein (Open Core: ambervein-core & ambervein-cli)
+Copyright 2026 AmberVein Contributors
+
+This product includes software developed by the AmberVein project
+(https://github.com/AmberVein-dev/ambervein).
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Open Core Scope Notice:
+The Apache-2.0 license applies to the open-source core crates
+(`ambervein-core`, `ambervein-cli`) and the `.ambervein/` data format
+specification. The AmberVein name, logos, and the currently closed-source native
+desktop application are not granted under this Apache-2.0 license
+(see Apache-2.0 Section 6 regarding trademarks).

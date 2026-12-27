@@ -1,0 +1,33 @@
+name: "Feature Request / Benchmark Reproduction"
+description: "Propose a new capability, integration, or share third-party Phase 2 benchmark results (功能建议 / 第三方基准复现分享)"
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category / 类型
+      options:
+        - Open Core / CLI / MCP Feature
+        - Desktop Workbench UX Feature
+        - IDE / Hook Integration
+        - Third-Party Benchmark Reproduction Result
+        - Documentation / Cold-Start Improvement
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement or Benchmark Setup / 需求痛点或基准测试环境
+      description: "What workflow problem are you solving? (If sharing benchmark results, include model, AI host, task IDs like HTTPX_T1 / FD_T1, and baseline comparison.)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution or Observed Results / 建议方案或实测数据
+      description: "Describe the desired behavior, CLI/MCP contract, or paste your benchmark summary table."
+    validations:
+      required: true

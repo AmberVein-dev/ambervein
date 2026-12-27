@@ -1,0 +1,60 @@
+name: "Bug Report — Open Core / CLI / MCP"
+description: "Report a bug in ambervein-core, ambervein-cli, MCP tools, guardrails audit, or .ambervein/ storage (核心引擎 / CLI / MCP 问题反馈)"
+title: "[open-core] "
+labels: ["bug", "open-core"]
+body:
+  - type: markdown
+    attributes:
+      value: "Thank you for reporting an issue! Both English and Simplified Chinese descriptions are welcome. / 欢迎使用英文或简体中文提交反馈。"
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System / 操作系统
+      options:
+        - Windows (x86_64)
+        - macOS (Apple Silicon / aarch64)
+        - macOS (Intel / x86_64)
+        - Linux (x86_64)
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: cli_version
+    attributes:
+      label: ambervein-cli Version / CLI 版本
+      description: "Output of `ambervein-cli --version` (and `rustc --version` if built from source)"
+      placeholder: "e.g. ambervein-cli 1.0.0 (prebuilt archive / Rust 1.89.0)"
+    validations:
+      required: true
+
+  - type: input
+    id: host
+    attributes:
+      label: AI Host / MCP Client (optional) / AI 宿主（可选）
+      placeholder: "e.g. Claude Code, Cursor, Antigravity, Codex, Orca, or pure CLI"
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What Happened? / 问题描述与预期行为
+      description: "Describe what you expected to happen and what actually happened."
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Reproduction Steps / 最小复现步骤与命令
+      placeholder: |
+        1. Run `ambervein-cli ...`
+        2. Observe error / unexpected output
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Command Output or Error Logs (optional) / 报错日志（请先脱敏敏感路径）
+      render: shell

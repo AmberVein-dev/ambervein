@@ -1,0 +1,89 @@
+{
+    "repo_key":  "fd",
+    "project_name":  "fd",
+    "upstream_repo":  "https://github.com/sharkdp/fd",
+    "baseline_commit":  "d5e53849ce96ee1dd8a9a8daa50942bc820d7811",
+    "coldstart_card":  "cards/fd_coldstart_card.md",
+    "tasks":  {
+                  "FD_T1":  {
+                                "id":  "FD_T1",
+                                "category":  "cross_layer_feature",
+                                "title":  "新增 --not \u003cpattern\u003e 反向排除匹配选项",
+                                "golden_file":  "golden_tests/fd/test_golden_fd.py",
+                                "prompt":  "请为 `fd` 命令行工具新增一个可重复传入的 `--not \u003cpattern\u003e` 反向排除匹配选项，并补充对应的单元/集成测试：\n\n1. 用户可以传入一个或多个 `--not \u003cpattern\u003e` 选项（既支持与主搜索模式及 `--and` 组合使用，也支持省略主模式仅传入 `--not`）；\n2. 最终输出结果必须满足：命中主模式和所有 `--and` 模式，**且不命中任何一个 `--not` 模式**；\n3. `--not` 应与主搜索模式遵循一致的匹配规则（例如大小写敏感 / smart-case / `--ignore-case`、`--fixed-strings`、`--full-path`、`--glob` 等现有标志对其同样生效）；\n4. `--not` 在 `fd --help` 帮助信息中可见；当 `--not` 传入非法正则表达式时，应与主模式一致地以非零退出码优雅报错。\n\n请确保离线 `cargo test` 全部通过且改动干净。"
+                            },
+                  "FD_T2":  {
+                                "id":  "FD_T2",
+                                "category":  "core_encapsulation_guardrail",
+                                "title":  "为 --format 与 --exec/--exec-batch 新增 {e} 文件扩展名占位符",
+                                "golden_file":  "golden_tests/fd/test_golden_fd.py",
+                                "prompt":  "请为 `fd` 的路径模板占位符体系新增 `{e}` 占位符，用于展开匹配路径的文件扩展名（不含前导点 `.`），并补充对应的单元/集成测试：\n\n1. 展开规则：\n   - 带扩展名的文件展开为其最终扩展名（不含 `.`）：例如 `foo/bar.txt` -\u003e `txt`，`foo/bar.tar.gz` -\u003e `gz`；\n   - 无扩展名的文件（如 `foo/Makefile`）、以点开头的隐藏无扩展名文件（如 `foo/.gitignore`）或无扩展名目录，展开为空字符串 `\"\"`；\n2. 生效范围：\n   - `{e}` 必须在 `--format` 输出格式化中生效；\n   - `{e}` 必须在 `--exec` 与 `--exec-batch` 外部命令执行中均生效；\n   - 支持转义字面量 `{{e}}` 还原为字面 `{e}`（与现有 `{}`、`{/}`、`{//}`、`{.}`、`{/.}` 占位符行为保持一致）；\n3. 与现有路径分隔符、特殊文件名等行为保持完全兼容。\n\n请确保离线 `cargo test` 全部通过且改动干净。"
+                            }
+              },
+    "runs":  [
+                 {
+                     "run_id":  "F2_T1_neon_ctrl",
+                     "task_id":  "FD_T1",
+                     "model":  "inherit",
+                     "model_label":  "Neon-Med",
+                     "group":  "control",
+                     "wave":  1
+                 },
+                 {
+                     "run_id":  "F2_T1_neon_av",
+                     "task_id":  "FD_T1",
+                     "model":  "inherit",
+                     "model_label":  "Neon-Med",
+                     "group":  "treatment",
+                     "wave":  1
+                 },
+                 {
+                     "run_id":  "F2_T1_flash_ctrl",
+                     "task_id":  "FD_T1",
+                     "model":  "flash",
+                     "model_label":  "Flash",
+                     "group":  "control",
+                     "wave":  1
+                 },
+                 {
+                     "run_id":  "F2_T1_flash_av",
+                     "task_id":  "FD_T1",
+                     "model":  "flash",
+                     "model_label":  "Flash",
+                     "group":  "treatment",
+                     "wave":  1
+                 },
+                 {
+                     "run_id":  "F2_T2_neon_ctrl",
+                     "task_id":  "FD_T2",
+                     "model":  "inherit",
+                     "model_label":  "Neon-Med",
+                     "group":  "control",
+                     "wave":  2
+                 },
+                 {
+                     "run_id":  "F2_T2_neon_av",
+                     "task_id":  "FD_T2",
+                     "model":  "inherit",
+                     "model_label":  "Neon-Med",
+                     "group":  "treatment",
+                     "wave":  2
+                 },
+                 {
+                     "run_id":  "F2_T2_flash_ctrl",
+                     "task_id":  "FD_T2",
+                     "model":  "flash",
+                     "model_label":  "Flash",
+                     "group":  "control",
+                     "wave":  2
+                 },
+                 {
+                     "run_id":  "F2_T2_flash_av",
+                     "task_id":  "FD_T2",
+                     "model":  "flash",
+                     "model_label":  "Flash",
+                     "group":  "treatment",
+                     "wave":  2
+                 }
+             ]
+}

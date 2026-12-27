@@ -1,0 +1,44 @@
+name: "Bug Report — Desktop Workbench"
+description: "Report a bug in the native AmberVein Desktop App installer or UI (桌面客户端问题反馈)"
+title: "[desktop-app] "
+labels: ["bug", "desktop-app"]
+body:
+  - type: markdown
+    attributes:
+      value: "Report issues with the prebuilt Desktop Workbench here. Both English and Simplified Chinese are welcome. / 欢迎使用英文或简体中文反馈桌面端问题。"
+
+  - type: input
+    id: app_version
+    attributes:
+      label: Desktop App Version & Installer Type / 版本与安装包类型
+      placeholder: "e.g. v1.0.0 (AmberVein_1.0.0_x64_en-US.msi or x64-setup.exe)"
+    validations:
+      required: true
+
+  - type: input
+    id: os_version
+    attributes:
+      label: OS Version & System Locale / 系统版本与系统语言
+      placeholder: "e.g. Windows 11 24H2, zh-CN / en-US"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What Happened? / 问题描述与预期行为
+      description: "Describe the UI, installer, or local MCP verification issue."
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce & Screenshots / 复现步骤与截图
+      description: "You can drag-and-drop screenshots directly into this box."
+      placeholder: |
+        1. Open AmberVein Desktop...
+        2. Click ...
+        3. See error / unexpected UI state
+    validations:
+      required: true

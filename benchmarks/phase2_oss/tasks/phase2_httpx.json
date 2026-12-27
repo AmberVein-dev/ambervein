@@ -1,0 +1,98 @@
+{
+    "repo_key":  "httpx",
+    "project_name":  "httpx",
+    "upstream_repo":  "https://github.com/encode/httpx",
+    "baseline_commit":  "e347fb5e93b91f7cf63a575f595f33db8d90fe20",
+    "coldstart_card":  "cards/httpx_coldstart_card.md",
+    "tasks":  {
+                  "HTTPX_T1":  {
+                                   "id":  "HTTPX_T1",
+                                   "category":  "cross_layer_feature",
+                                   "title":  "客户端默认查询参数与请求/响应头脱敏导出",
+                                   "golden_file":  "golden_tests/httpx/test_golden_httpx_t1.py",
+                                   "unit_tests":  [
+                                                      "tests/models/test_headers.py",
+                                                      "tests/models/test_queryparams.py",
+                                                      "tests/models/test_url.py"
+                                                  ],
+                                   "prompt":  "请为 `httpx` 新增以下两项公开 API 能力，并补充对应单元测试：\n\n1. 为 `httpx.Client` 与 `httpx.AsyncClient` 新增可选初始化参数 `default_params`（接受与请求 `params` 相同的查询参数格式）：\n   - 使该客户端发出的所有请求（含 `build_request` 与 `send`/`get`/`post` 等请求方法）自动附带这些默认查询参数；\n   - 明确优先级：**单次请求传入的 `params` \u003e 目标 URL 自带的查询参数 \u003e 客户端 `default_params`**；\n   - 当单次请求或 URL 已包含同名参数时覆盖 `default_params` 对应项，同时完整保留未冲突的其他参数、原有 URL 编码以及多值查询参数。\n\n2. 为 `httpx.Request` 与 `httpx.Response` 新增公开方法 `safe_headers() -\u003e list[tuple[str, str]]`：\n   - 按原始多值顺序返回所有 `(name, value)` 头部元组列表；\n   - 对敏感认证与会话头（`authorization`、`proxy-authorization`、`cookie`、`set-cookie`，大小写不敏感）将值替换为 `\"[secure]\"`，其余头部原样返回，方便业务层安全打印诊断日志。\n\n请保持完整类型标注并通过相关 pytest 单元测试验证。"
+                               },
+                  "HTTPX_T2":  {
+                                   "id":  "HTTPX_T2",
+                                   "category":  "core_encapsulation_guardrail",
+                                   "title":  "URL 安全脱敏/同源判定与 x-gzip/损坏流解压一致性",
+                                   "golden_file":  "golden_tests/httpx/test_golden_httpx_t2.py",
+                                   "unit_tests":  [
+                                                      "tests/models/test_url.py",
+                                                      "tests/test_decoders.py"
+                                                  ],
+                                   "prompt":  "请为 `httpx` 新增以下两项公开行为能力，并补充对应单元测试：\n\n1. 为公开对象 `httpx.URL` 新增两个公开方法：\n   - `url.sanitized() -\u003e httpx.URL`：返回一个新的 `httpx.URL`，移除其中的用户信息（username/password）并剔除常见敏感查询参数（`token`、`api_key`、`access_token`、`password`，大小写不敏感），完整保留其余协议、主机、端口、路径、fragment 及未命中的查询参数；\n   - `url.is_same_origin(other: httpx.URL | str) -\u003e bool`：按 Web 同源规则判断两个 URL 是否同源（协议、规范化主机名、有效端口一致；默认端口如 `http:80` / `https:443` 与省略端口视为等价；当任一方缺少 scheme 或 host，例如相对路径时返回 `False`）。\n\n2. 增强 `httpx` 响应内容解压支持与异常一致性：\n   - 当响应头包含 `Content-Encoding: x-gzip` 时，读取响应内容（如 `read()`、`text`、`iter_bytes()`）能正常解压还原原始内容（与 `gzip` 一致）；\n   - 当响应头包含 `Content-Encoding: gzip`、`x-gzip` 或 `deflate` 但响应体字节已损坏无法解压时，读取响应体统一抛出 `httpx.DecodingError`，且该异常对象携带对应的 `request` 上下文。\n\n请保持完整类型标注并通过相关 pytest 单元测试验证。"
+                               }
+              },
+    "runs":  [
+                 {
+                     "run_id":  "X2_T1_neon_ctrl",
+                     "task_id":  "HTTPX_T1",
+                     "model":  "inherit",
+                     "model_label":  "Neon-Med",
+                     "group":  "control",
+                     "wave":  1
+                 },
+                 {
+                     "run_id":  "X2_T1_neon_av",
+                     "task_id":  "HTTPX_T1",
+                     "model":  "inherit",
+                     "model_label":  "Neon-Med",
+                     "group":  "treatment",
+                     "wave":  1
+                 },
+                 {
+                     "run_id":  "X2_T1_flash_ctrl",
+                     "task_id":  "HTTPX_T1",
+                     "model":  "flash",
+                     "model_label":  "Flash",
+                     "group":  "control",
+                     "wave":  1
+                 },
+                 {
+                     "run_id":  "X2_T1_flash_av",
+                     "task_id":  "HTTPX_T1",
+                     "model":  "flash",
+                     "model_label":  "Flash",
+                     "group":  "treatment",
+                     "wave":  1
+                 },
+                 {
+                     "run_id":  "X2_T2_neon_ctrl",
+                     "task_id":  "HTTPX_T2",
+                     "model":  "inherit",
+                     "model_label":  "Neon-Med",
+                     "group":  "control",
+                     "wave":  2
+                 },
+                 {
+                     "run_id":  "X2_T2_neon_av",
+                     "task_id":  "HTTPX_T2",
+                     "model":  "inherit",
+                     "model_label":  "Neon-Med",
+                     "group":  "treatment",
+                     "wave":  2
+                 },
+                 {
+                     "run_id":  "X2_T2_flash_ctrl",
+                     "task_id":  "HTTPX_T2",
+                     "model":  "flash",
+                     "model_label":  "Flash",
+                     "group":  "control",
+                     "wave":  2
+                 },
+                 {
+                     "run_id":  "X2_T2_flash_av",
+                     "task_id":  "HTTPX_T2",
+                     "model":  "flash",
+                     "model_label":  "Flash",
+                     "group":  "treatment",
+                     "wave":  2
+                 }
+             ]
+}

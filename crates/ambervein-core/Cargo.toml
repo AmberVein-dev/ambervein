@@ -1,0 +1,20 @@
+[package]
+name = "ambervein-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+description = "AmberVein deterministic core engine for codebase mapping, architecture guardrails, and review workbench"
+
+[dependencies]
+base64 = "0.22"
+chrono.workspace = true
+quick-xml = "0.37"
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+zip = { version = "2", default-features = false, features = ["deflate"] }

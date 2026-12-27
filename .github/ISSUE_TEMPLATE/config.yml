@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 🔒 Report a Security Vulnerability (Private Advisory)
+    url: https://github.com/AmberVein-dev/ambervein/security/advisories/new
+    about: Please report security issues privately instead of opening a public issue (see SECURITY.md).
+  - name: 📘 New Project Cold-Start Guide (EN / 中文)
+    url: https://github.com/AmberVein-dev/ambervein/blob/main/COLD_START_GUIDE.md
+    about: 5–10 minute onboarding walkthrough with copy-paste MCP prompts and CLI commands.
+  - name: 🔌 MCP Integration Cookbook
+    url: https://github.com/AmberVein-dev/ambervein/blob/main/MCP_INTEGRATION_COOKBOOK.md
+    about: Setup recipes for Claude Code, Cursor, Windsurf, VS Code Copilot, Orca, and Antigravity.
