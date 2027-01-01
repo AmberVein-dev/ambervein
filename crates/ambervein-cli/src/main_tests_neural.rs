@@ -310,7 +310,11 @@ fn explain_persists_caches_swr_hook_preserves_pain_and_detached_spawn_is_non_blo
         std::env::var("ComSpec").unwrap_or_else(|_| "C:\\Windows\\System32\\cmd.exe".to_string()),
     );
     #[cfg(not(windows))]
-    let fast_exe = PathBuf::from("/bin/true");
+    let fast_exe = if std::path::Path::new("/usr/bin/true").exists() {
+        PathBuf::from("/usr/bin/true")
+    } else {
+        PathBuf::from("/bin/true")
+    };
 
     let t0 = std::time::Instant::now();
     let spawned = spawn_detached_neural_build_with_exe(&fast_exe, &store_path, &proj.name, &repo, 30);

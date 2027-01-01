@@ -1368,8 +1368,8 @@ mod tests {
                 make_node("src/caller.rs", None, NODE_KIND_PROD, 2, 0),
                 make_node("src/dep_out.rs", None, NODE_KIND_PROD, 3, 0),
                 make_node("tests/core_test.rs", None, NODE_KIND_TEST, 2, 0),
-                make_node("src/store/submod.rs", Some("src/store/SubMod.rs"), NODE_KIND_PROD, 2, 0),
-                make_node("web/src/lockedsibling.ts", Some("web/src/LockedSibling.ts"), NODE_KIND_PROD, 2, 0),
+                make_node(&index::neural_path_key("src/store/SubMod.rs"), Some("src/store/SubMod.rs"), NODE_KIND_PROD, 2, 0),
+                make_node(&index::neural_path_key("web/src/LockedSibling.ts"), Some("web/src/LockedSibling.ts"), NODE_KIND_PROD, 2, 0),
                 make_node("src/hub.rs", None, NODE_KIND_PROD, 25, 5),
             ],
             adj: vec![
