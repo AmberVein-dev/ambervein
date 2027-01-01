@@ -2,17 +2,20 @@
 
 **English** | [简体中文](#简体中文新项目冷启动与建图指南) | [README](./README.md) | [Global Rules Template](./GLOBAL_COLLABORATION_RULES.md) | [MCP Cookbook](./MCP_INTEGRATION_COOKBOOK.md) | [Benchmarks](./BENCHMARKS.md)
 
-This guide explains how to onboard a repository into **AmberVein** step by step, from zero-configuration inspection to full team governance:
+This guide explains how to onboard a repository into **AmberVein** step by step, from zero-configuration inspection to full team governance.
+
+> **Important — Your AI Does the Heavy Lifting (You Don't Write Layouts or Regexes)**:
+> Steps 1–3 below (denoising the map, naming modules, picking diagram layouts, binding `path#symbol` anchors, and drafting guardrail symbols/regexes) are **executed automatically by your coding agent** when you click **"Copy AI Organize Prompt"** in the Desktop app (or paste the prompt in Path A). **You never fill out those fields by hand** — you only spend ~2 minutes reading the agent's plain-English summaries and clicking **Lock / Dismiss** and **Sync to IDE**.
 
 - **Start Immediately (Day-0, no setup required)**:
   - **Desktop**: Click **`+ Connect Project`** to open a local folder, then press **`X`** on any file in the map to inspect its 1–2 hop static imports, Git co-change partners, and 90-day rework history immediately.
   - **CLI**: Run `ambervein-cli neural build --repo .` followed by `ambervein-cli vein match --repo . --path <file> --explain` (writes derived caches only to your OS cache directory; 0 files written into your repository).
-- **Lightweight Setup (`< 30` source files, ~1 minute)**: Capture only **1–2 core feature flows** and **2–3 guardrail drafts**, skipping right-wing milestones and pinned views. For a one-off 1–2 file edit, skip onboarding altogether.
-- **Full 4-Step Cold-Start SOP (multi-module repos / teams, ~5–10 minutes)**:
-  1. **Pre-Screen & Denoise** (`discover` core anchors first, logically hide noise)
-  2. **Semantic Layer & Module Coloring** (concise business role aliases, hub notes, top-level module `color`, optional `triage` & `version_final_group_key` finals)
-  3. **Causal Skeleton, Guardrail Drafts & Milestone Convergence Map** (3–6 user-visible feature flow `CausalVein`s with 4–6 plain-language steps & `path#symbol` + 5–12 high-sunk-cost guardrail drafts + chained right-wing `converge` milestones & driver links)
-  4. **Human Lock Review & Compile-to-IDE** (verify & lock `human_locked` guardrails, compile rules, and optionally wire read-only hooks)
+- **Lightweight Setup (`< 30` source files, ~1 minute — AI-automated)**: Paste the one-click organize prompt to your agent; it creates only **1–2 core feature flows** and **2–3 guardrail drafts** for you to approve. For a one-off 1–2 file edit, skip onboarding altogether.
+- **Full 4-Step Cold-Start SOP (multi-module repos / teams, ~5–10 minutes total, ~2 minutes human clicks)**:
+  1. **Pre-Screen & Denoise *(AI runs automatically)***: discovers core anchors via static fan-in/churn and logically hides noise
+  2. **Semantic Layer & Module Coloring *(AI runs automatically)***: adds concise role aliases, hub notes, and top-level module colors
+  3. **Feature Flows, Guardrail Drafts & Milestone Map *(AI runs automatically)***: drafts 3–6 plain-language Feature Flows, 5–12 core guardrail drafts (with verified symbols & patterns), and right-wing convergence milestones
+  4. **Human Lock Review & Compile-to-IDE *(Your ~2-minute review)***: read the plain-English failure explanations, click **Lock / Dismiss**, and preview-sync rules to your AI IDE
 
 > **Payback Reference**: Full core governance onboarding averages **~2.4 minutes** and pays back in **~1–2.5 cross-layer tasks** (see [BENCHMARKS.md](./BENCHMARKS.md)).
 
@@ -31,8 +34,8 @@ This guide explains how to onboard a repository into **AmberVein** step by step,
      ```bash
      ambervein-cli project git-sync my-app --enable
      ```
-3. **Connect Your AI Host (for Path A)**:
-   - Open the Desktop **`AI / MCP`** tab and copy your host preset (Orca MCP Hub, Claude Code, Cursor / Windsurf, VS Code Copilot, or Standard MCP JSON), or see [MCP_INTEGRATION_COOKBOOK.md](./MCP_INTEGRATION_COOKBOOK.md).
+3. **Connect Your AI Host (for Path A — no manual JSON editing required)**:
+   - Open the Desktop **`AI / MCP`** tab and click **"Copy Universal Setup Prompt"** to let your AI configure MCP for you automatically — or copy a host preset (Orca MCP Hub, Claude Code, Cursor / Windsurf, VS Code Copilot, or Standard MCP JSON). See [MCP_INTEGRATION_COOKBOOK.md](./MCP_INTEGRATION_COOKBOOK.md) for details.
 
 ---
 
@@ -172,17 +175,20 @@ Run these 4 fast local checks (all **0 LLM tokens**, **0 network requests**) to 
 
 [English](#ambervein-new-project-cold-start-guide-v11) | **简体中文** | [中文 README](./README.cn.md) | [全局协作规则模板](./GLOBAL_COLLABORATION_RULES.md#简体中文橙脉-ambervein-全局协作规则模板) | [MCP 接入实战手册](./MCP_INTEGRATION_COOKBOOK.md) | [基准实测报告](./BENCHMARKS.md)
 
-本指南按从轻到重的顺序介绍如何将项目接入 **橙脉（AmberVein）**，你可以按项目体量选择适合的档位：
+本指南按从轻到重的顺序介绍如何将项目接入 **橙脉（AmberVein）**，你可以按项目体量选择适合的档位。
+
+> **先说清楚：你不需要自己画图、选布局，也不需要手写正则表达式**
+> 下面的第 1–3 步（全仓降噪、取中文语义名、选流程图布局、绑定 `path#symbol`、起草护栏符号与禁区正则）**全部由你的 AI 编程助手自动执行**——你只需要在桌面端点一下 **「一键复制 AI 整理指令」**（或复制下方路径 A 的提示词）粘贴给 AI。**人全程只负责第 4 步（约 2 分钟）**：看 AI 写好的人话“忘了会出什么事故”说明，点 **「锁定 / 忽略」**，再点一次 **「同步到 AI IDE」**。
 
 - **免配置直接上手（Day-0，无需建图）**：
   - **桌面端**：点击 **`+ 接入本地项目`** 导入仓库后，在活地图上选中任意文件并按 **`X`** 键，即可直接查看该文件的 1–2 跳静态引用、Git 共改关联与近 90 天返工记录。
   - **命令行 CLI**：直接执行 `ambervein-cli neural build --repo .` 和 `ambervein-cli vein match --repo . --path <文件路径> --explain`（派生缓存仅写入系统隔离目录，不会往你的仓库写入任何文件）。
-- **小仓库轻量接入（源码 `< 30` 个文件，约 1 分钟）**：只整理 **1–2 条主功能链路** + 起草 **2–3 条核心保护**，跳过右翼里程碑与聚焦视图；若只是一次性修改 1–2 个文件，无需冷启动。
-- **完整 4 步冷启动 SOP（多模块仓库 / 团队项目，约 5–10 分钟）**：
-  1. **静态初筛与降噪**（先用 `discover` 零 Token 找出核心锚点，再逻辑隐藏噪音）
-  2. **赋语义层与模块着色**（精炼业务别名、枢纽节点一句定位、顶级模块清晰着色 `color`，非代码/多模态按需标 `triage` 与定稿）
-  3. **搭因果骨架、起草护栏与全局作战图**（按用户可见功能场景建 3–6 条 4–6 步大白话 `CausalVein` + 5–12 条承重墙护栏草案 + 链式右翼 `converge` 里程碑收束目标与宏观驱动线）
-  4. **人类审校锁定与 Compile-to-IDE 编译**（人类把关锁定 `human_locked` 架构护栏，编译规则卡，按需挂载只读 Hook）
+- **小仓库轻量接入（源码 `< 30` 个文件，约 1 分钟，AI 自动完成）**：复制一键整理指令发给 AI，它会自动只建 **1–2 条主功能链路** + 起草 **2–3 条核心保护**供你点选锁定；若只是一次性修改 1–2 个文件，无需冷启动。
+- **完整 4 步冷启动 SOP（多模块仓库 / 团队项目，总计约 5–10 分钟，人类仅需点约 2 分钟）**：
+  1. **静态初筛与降噪 *（AI 自动执行）***：零 Token 找出核心锚点并逻辑隐藏噪音文件
+  2. **赋语义层与模块着色 *（AI 自动执行）***：自动补齐中文业务别名、枢纽定位说明与顶级模块着色
+  3. **搭功能链路、起草护栏与收束节点 *（AI 自动执行）***：自动生成 3–6 条大白话功能链路、5–12 条核心保护草案（含符号与禁区模式）以及右翼里程碑收束节点
+  4. **人类审校锁定与同步到 IDE *（你只需花 2 分钟点选）***：看人话事故说明点**锁定 / 忽略**，预览后一键同步规则给所有 AI IDE
 
 > **投入回本参考**：完整核心建图平均约耗时 **2.4 分钟**，在跨层任务上约 **1–2.5 次任务即可回本**（实测数据见 [BENCHMARKS.md](./BENCHMARKS.md)）。
 
@@ -201,8 +207,8 @@ Run these 4 fast local checks (all **0 LLM tokens**, **0 network requests**) to 
      ```bash
      ambervein-cli project git-sync my-app --enable
      ```
-3. **接入你的 AI 编程宿主（走路径 A 时需要）**：
-   - 打开桌面端 **`AI / MCP`** 页一键复制对应宿主配置（Orca MCP Hub、Claude Code、Cursor / Windsurf、VS Code Copilot 或标准 MCP JSON），完整接入说明见 [MCP_INTEGRATION_COOKBOOK.md](./MCP_INTEGRATION_COOKBOOK.md)。
+3. **接入你的 AI 编程宿主（走路径 A 时需要，无需手改 JSON）**：
+   - 打开桌面端 **`MCP 接入`** 页，直接点 **「一键复制通用接入指令」** 贴给你的 AI，由它自动替你完成 MCP 配置；也可按需一键复制各宿主标准配置（Orca MCP Hub、Claude Code、Cursor / Windsurf、VS Code Copilot 或标准 MCP JSON），完整说明见 [MCP_INTEGRATION_COOKBOOK.md](./MCP_INTEGRATION_COOKBOOK.md)。
 
 ---
 

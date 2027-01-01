@@ -16,15 +16,17 @@ An agent can edit 15 files in two minutes and pass every unit test, while a flat
 
 *Cold-start on `sharkdp/fd` (`v1.1.0`): raw 76-file physical tree → denoised semantic core skeleton, 3 Feature Flows, and a live Milestone Converge Gate with 1–2 hop impact radar.*
 
+> **Zero manual diagramming or regex writing**: You never hand-pick layouts, `path#symbol` anchors, or regex rules. Click **"Copy AI Organize Prompt"** in the desktop app (or copy the prompt in the Cold-Start Guide) and paste it to your AI agent — **your agent automatically denoises the map, writes aliases, drafts Feature Flows, and proposes core guardrails (with symbols, patterns, and plain-English failure impact)**. You only click **Lock / Dismiss** on the drafts, **Revert Hunk** if a red blocker trips, and **Sync to IDE** after reviewing the read-only diff.
+
 ---
 
 ## See What AI Changed. Catch What It Broke. Keep Control.
 
 ### 1. Three White-Box "Understand AI" Cockpit Windows + Feature Flows
-- **See what AI just changed (`AiChangeStoryBanner`)**: Translates your live diff into plain-language feature flows instead of 500 lines of flat diff, folding high-degree shared entrypoints honestly without false alarms.
+- **See what AI just changed**: Translates your live diff into plain-language feature flows instead of 500 lines of flat diff, folding shared entrypoints honestly without false alarms.
 - **See what AI sees (`X` key · AI X-Ray)**: Press `X` on the Vein Map to reveal the exact 1–2 hop static imports, Git co-change contracts, and 90-day rework hotspots injected into your agent (`@AV-SLICE v1`, byte-identical `slice_hash` across CLI/MCP/Desktop), with 5-lens film switching (`auto | flow | data | deps | risk`) and one-click guardrail drafting.
-- **See whether the handoff is safe (`AiHandoffBriefCard`)**: Combines L1/L2 mechanical status, 1-second 3-tier collision resolution, and collapsible doc/coverage advisories right in the Commit/Archive view.
-- **Dual-Mode Feature Flows (`Overview` vs. `Engineering`)**: Default **Overview** mode distills 3–6 end-to-end user feature backbones into 4–6 plain-language steps across 5 structural layouts (`logic`, `bilateral`, `vertical_axis`, `horizontal_axis`, `fishbone`), folding helper files cleanly; switch to **Engineering** mode anytime for full `path#symbol` verification rates and zero-token BACE-Lite `[DRIFT?]` signals.
+- **See whether the handoff is safe**: Combines L1/L2 mechanical status, 1-second 3-tier collision resolution, and collapsible doc/coverage advisories right in the Commit/Archive view.
+- **Dual-Mode Feature Flows (`Overview` vs. `Engineering`)**: Default **Overview** mode distills 3–6 end-to-end user feature flows into 4–6 plain-language steps (AI picks the best diagram layout automatically and folds internal helpers); switch to **Engineering** mode anytime for full `path#symbol` verification rates and zero-token `[DRIFT?]` signals.
 
 ![AmberVein AI X-Ray and Feature Flow Spotlight](./docs/assets/xray-and-feature-flow-en.gif)
 
