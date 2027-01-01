@@ -2,11 +2,15 @@
 
 **English** | [简体中文](./README.cn.md) | [Cold-Start Guide](./COLD_START_GUIDE.md) | [Global Rules Template](./GLOBAL_COLLABORATION_RULES.md) | [MCP Cookbook](./MCP_INTEGRATION_COOKBOOK.md) | [Benchmarks (116 Clean Runs)](./BENCHMARKS.md) | [Security & Zero-Egress](./SECURITY.md) | [Changelog](./CHANGELOG.md)
 
-**Help Humans Understand What AI Just Did — Local-First Visual Review Cockpit & Deterministic Guardrail Workbench**
+**Help humans understand what AI changed — and stop it from silently breaking your core architecture (100% local & offline)**
 
-Everyone is building tools to help AI read your code. Almost no one is building tools to help **humans understand what AI just changed** — and stop it from silently breaking your architecture.
+Everyone is building tools to help AI read your code. The real bottleneck in AI-assisted engineering is simpler: **humans can no longer keep up with what AI just changed.**
 
-AI agents now edit 15 files in two minutes and pass unit tests, leaving humans staring at flat Git diffs with no view of cross-layer blast radius. Worse, agents routinely fall back on training habits and reinvent wheels — even when your repo already has a battle-tested edge-routing engine or shared wrapper, an agent will happily hand-roll raw SVG Bézier curves or raw API calls that pass every test while quietly duplicating core logic, as static `CLAUDE.md` / `.cursor/rules` files rot within days. **AmberVein `v1.1.0`** flips the workflow around human oversight: **start on Day-0 with a `<15ms`, zero-config offline Agent Context Graph (static dependencies + Git co-change & 90-day rework history, measured ~18% net token savings with zero hand-written docs), inspect AI edits through three white-box desktop cockpit windows, lock load-bearing invariants with a single `human_locked` protection lock, and enforce deterministic L1/L2 diff blocking via an Apache-2.0 Rust core (`ambervein-core`) and ultra-slim 8-tool MCP / CLI (`ambervein-cli`, `9,540 B <= 10.5 KB`).**
+An agent can edit 15 files in two minutes and pass every unit test, while a flat Git diff hides the cross-layer blast radius. Worse, agents routinely bypass existing core wrappers and duplicate logic that compiles cleanly while quietly eroding your architecture, as static `CLAUDE.md` / `.cursor/rules` files go stale within days. **AmberVein `v1.1.0`** puts human oversight back in front:
+
+- **Immediate Day-0 Context (`<15ms`, zero repo files)**: Offline static dependency + Git co-change & 90-day rework indexing stored strictly in your OS cache directory (~18% measured net token savings across 72 isolated runs with zero hand-written docs).
+- **Clear Human Review Cockpit (Free, 100% Offline Desktop)**: Translate live diffs into Feature Flows, press `X` for AI X-Ray to inspect the exact 1–2 hop context fed to the agent, and review a pre-commit handoff brief.
+- **Targeted Protection Without Slowing Refactors**: Lock only 5–12 load-bearing invariants (`human_locked`; leave exploration zones open for clean refactoring), enforced deterministically in milliseconds via the Apache-2.0 Rust core (`ambervein-core`) and an ultra-slim 8-tool MCP / CLI (`ambervein-cli`, `9,540 B`).
 
 ![AmberVein 5-Act Cold-Start Evolution](./docs/assets/cold-start-evolution.gif)
 
