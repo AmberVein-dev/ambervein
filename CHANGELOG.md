@@ -43,7 +43,7 @@ Major **Human-AI Cockpit & Zero-Cold-Start Day-0** release of **AmberVein** — 
 
 ### Added — Benchmarks, Security & Release Verification
 - **v1.1.0 Phase 3 Day-0 Tri-Arm Blind Benchmark (`72 Clean Runs · n=2`)**: Published full reproducibility kit under `benchmarks/v1_1_day0/` (`AmberVein`, `sharkdp/fd`, `encode/httpx` — Bare vs. Expert 0%-rot Static `AGENTS.md` vs. AmberVein v1.1; **72/72 Golden Blind PASS**, **0 leaks**; **-16.3%** vs. Bare `p=0.0022`, **-17.9%** on pure Day-0 OSS `p=0.0021`, and Flagship Neon beating Expert `AGENTS.md` by **-9.4% `[-16.3%, -2.7%]`** / **-13.5%** pure Day-0).
-- Published bilingual **`SECURITY.md`** Desktop CSP & Zero-Egress Transparency Manifest and expanded `scripts/release-preflight.mjs` privacy/secret scanning across all public release docs.
+- Published bilingual **`SECURITY.md`** Zero-Egress Transparency Manifest clarifying the publicly auditable open-core CI gates (`.github/workflows/ci.yml`) vs. closed-source desktop distribution declarations, alongside expanded privacy/secret scanning across all public release docs.
 
 ---
 

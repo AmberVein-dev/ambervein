@@ -55,6 +55,11 @@ Every run across all three phases was executed via Antigravity `run_workflow` an
 | **Mid-Tier (`Neon-Med`)** | **Gemini Neon (Medium)** | Medium | `inherit` | `gemini-4-neon-medium` | Phase 2: 12/12 Stage B + 3/3 Cold-Start (100%) |
 | **Flash (`Hydrogen-High`)** | **Gemini Hydrogen (High)** | High | `flash` | `gemini-4-hydrogen-tiered-high` | Phase 1 (10/10) + Phase 2 (12/12) + Phase 3 (24/24) = 46/46 (100%) |
 
+> **Scope & Independent Reproducibility Note / 评测边界与独立复现说明**:
+> - **Author-designed self-benchmark (`n=2` per cell)**: All tasks and Golden Blind Tests were authored by the project maintainer. While AmberVein v1.1 shows statistically significant token savings **vs. bare agents** (-16.3% overall, `p = 0.0022`; -17.9% on pure Day-0 external OSS, `p = 0.0021`), its overall delta **vs. expert hand-written zero-staleness `AGENTS.md`** (-3.1%, 95% CI `[-11.2%, +6.4%]`, median +3.3% on pure Day-0 OSS) crosses zero and is **not statistically significant overall** (statistically significant advantage vs. `AGENTS.md` is observed on the Flagship Neon subset: -9.4%, 95% CI `[-16.3%, -2.7%]`).
+> - **Host-internal model identifiers**: `gemini-4-neon-*` and `gemini-4-hydrogen-*` are internal model identifiers recorded by the Antigravity workflow host rather than public API model slugs. External researchers can reuse the open task specs, pinned commits, Golden test suites, and scoring scripts under [`benchmarks/v1_1_day0/`](./benchmarks/v1_1_day0/README.md) with any public model API (e.g., Claude / GPT / public Gemini models) to run independent replications.
+> - **自评边界与公开复现**：本报告任务与 Golden 盲测均由作者设计（Phase 3 每格 `n=2`）。对比**无规则裸 Agent** 具有统计学显著节省（全量 -16.3%、外部纯 Day-0 -17.9%）；但对比**专家手写零腐烂 `AGENTS.md`** 的全量总体差值（-3.1%，95% CI `[-11.2%, +6.4%]`）跨 0 不具显著性（仅在旗舰 Neon 42 路子集上显著反超 -9.4%）。表内 `gemini-4-neon-*` / `gemini-4-hydrogen-*` 为宿主运行时内部模型标识；第三方可直接复用 [`benchmarks/v1_1_day0/`](./benchmarks/v1_1_day0/README.md) 中的公开任务、固定 Commit、盲测脚本与评分器，在任意公开 API 模型上独立复现。
+
 ### 2.2 Anti-Contamination & Objective Evaluation Controls
 
 1. **Physical Zero-Contamination Isolation**:

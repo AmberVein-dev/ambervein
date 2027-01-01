@@ -1,6 +1,6 @@
 # Contributing to AmberVein
 
-Thank you for your interest in contributing to **AmberVein**! This repository contains the Apache-2.0 open-source core engine (`crates/ambervein-core`), the CLI and 20-tool local MCP server (`crates/ambervein-cli`), and the `.ambervein/` Git-native collaboration format specification.
+Thank you for your interest in contributing to **AmberVein**! This repository contains the Apache-2.0 open-source core engine (`crates/ambervein-core`), the CLI and 8-tool local MCP server (`crates/ambervein-cli`), and the `.ambervein/` Git-native collaboration format specification.
 
 ## 1. Open Core Boundary & Repository Scope
 
@@ -8,7 +8,7 @@ AmberVein follows a transparent **Open Core** model:
 
 - **In Scope (This Public Repository — `Apache-2.0`)**:
   - `crates/ambervein-core`: Deterministic persistence, cross-process locking, `.ambervein/` Git-native storage, Guardrails L1–L4 audit & cold-start `discover`, Compile-to-IDE rule generator, `CausalVein` L1/L2 & impact radius engine, controlled `git_ops` wrapper, Doc-Drift Radar, hygiene diagnostics, and MCP runtime helpers.
-  - `crates/ambervein-cli`: Clap CLI (`ambervein-cli`) and 20-tool JSON-RPC 2.0 stdio MCP server.
+  - `crates/ambervein-cli`: Clap CLI (`ambervein-cli`) and 8-tool JSON-RPC 2.0 stdio MCP server (`9,540 B` schema).
   - `.ambervein/` data format specification (`ambervein-git-v1`), benchmarks, and integration documentation.
 - **Out of Scope for Source PRs (Currently Closed-Source, Free Distribution)**:
   - The native Tauri v2 Desktop Workbench (`ambervein-app`) and frontend UI (`web/`) are maintained in a separate private repository and distributed free of charge as prebuilt installers via GitHub Releases.
@@ -31,7 +31,7 @@ cargo test --workspace --locked
 # 2. Run Clippy with warnings treated as errors
 cargo clippy --workspace --all-targets --locked -- -D warnings
 
-# 3. Verify release build of the CLI & 20-tool MCP server
+# 3. Verify release build of the CLI & 8-tool MCP server
 cargo build --release --locked -p ambervein-cli
 
 # 4. Smoke-test the compiled binary and MCP stdio handshake

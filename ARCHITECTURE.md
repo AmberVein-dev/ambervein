@@ -2,7 +2,7 @@
 
 **AmberVein** is a local-first engineering governance engine and AI coding workbench built around an **Anti-Placebo Dual-Layer Trust Model**: AI agents draft high-signal semantic maps (`CausalVein`), humans lock load-bearing invariants (`human_locked` `ArchGuardrail` — the sole human lock across AmberVein), and a deterministic, zero-network Rust engine verifies every path, symbol, diff violation, and downstream impact radius at **zero LLM token cost**.
 
-This document describes the architecture of the open-source Rust core (`ambervein-core`), the CLI and 20-tool MCP server (`ambervein-cli`), and the Git-native `.ambervein/` storage format (`ambervein-git-v1`).
+This document describes the architecture of the open-source Rust core (`ambervein-core`), the CLI and 8-tool MCP server (`ambervein-cli`), and the Git-native `.ambervein/` storage format (`ambervein-git-v1`).
 
 ---
 
@@ -18,10 +18,10 @@ flowchart TB
     end
 
     subgraph OpenCore["Open-Source Core (Apache-2.0 · Zero Network Dependencies)"]
-        CLI["crates/ambervein-cli<br/>Clap CLI + 20-Tool JSON-RPC 2.0 Stdio MCP Server"]
+        CLI["crates/ambervein-cli<br/>Clap CLI + 8-Tool JSON-RPC 2.0 Stdio MCP Server"]
         CORE["crates/ambervein-core<br/>Deterministic Governance Engine"]
         subgraph CoreEngines["ambervein-core Internal Subsystems"]
-            STORE["store/* + storage_lock.rs + migrations.rs<br/>Cross-Process Locking & Schema v2"]
+            STORE["store/* + storage_lock.rs + migrations.rs<br/>Cross-Process Locking & Schema v3"]
             GITSTORE["git_store.rs<br/>Deterministic .ambervein/ (8 JSON files)"]
             GUARD["guardrails.rs + guardrails_audit.rs<br/>guardrails_discover.rs + guardrails_compiler.rs"]
             VEINS["veins.rs<br/>CausalVein L1/L2 Engine & 1–2 Hop Impact Radius"]
@@ -56,8 +56,8 @@ flowchart TB
 
 1. **Zero Network Egress in Open Core**: Neither `ambervein-core` nor `ambervein-cli` depends on any HTTP client, async network runtime, or telemetry SDK (`reqwest`, `ureq`, `tokio`, `std::net` are absent from their dependency trees).
 2. **Read-Only Repository Scanning by Default**: Managed repositories are inspected without mutating source files. Vein Map structural operations (reordering, aliasing, logical hiding, cross-branch links) write strictly to AmberVein's overlay metadata.
-3. **Human Sovereignty (`human_locked`)**: AI tools exposed via MCP can draft proposals, query maps, run audits, and attach non-destructive retirement proposals (`retire`), but **cannot** lock, overwrite, delete, or unlock `human_locked` guardrails or `human_locked` causal veins (locking is human-only via the Desktop UI or CLI), and cannot invoke destructive Git reverts or disk-mutating IDE rule syncs.
-4. **Progressive Context Delivery (L1 / L2)**: Instead of dumping massive repository graphs into prompts, AmberVein compiles a compact single-line **L1 hot index** into native IDE rule files and delivers full **L2 causal subtrees** on demand by file path (`vein match`, `get_todo`, or `PreToolUse` hooks).
+3. **Human Sovereignty (`human_locked`)**: AI tools exposed via MCP can draft proposals, query maps, run audits, and queue replacement drafts (`guardrail(action="propose", supersedes=[...])`), but **cannot** lock, overwrite, delete, or unlock `human_locked` guardrails (the sole human lock across AmberVein — locking is human-only via the Desktop UI or CLI), and cannot invoke destructive Git reverts or disk-mutating IDE rule syncs.
+4. **Progressive Context Delivery (L1 / L2)**: Instead of dumping massive repository graphs into prompts, AmberVein compiles a compact single-line **L1 hot index** into native IDE rule files and delivers full **L2 causal subtrees** on demand by file path (`vein match`, `todo(action="get")`, or `PreToolUse` hooks).
 
 ---
 
@@ -230,7 +230,7 @@ AmberVein acts as the **Single Source of Truth (SSOT)** and compiles **Fresh, `h
   - `<!-- ambervein:guardrails:start hash=<fnv1a64> synced=<date> -->` … `<!-- ambervein:guardrails:end -->`
   - All hand-written user text outside the markers is preserved untouched; `uninstall-sync` strips only managed blocks and deletes files only when empty or tagged as AmberVein-owned.
 - **Git Governance Modes**: `local_exclude` (default — records generated paths in `.git/info/exclude` inside `# ambervein:guardrails:start/end` markers to keep shared Git repos clean) or `team_shared`.
-- **MCP Deduplication**: When an MCP client identifies itself in `initialize.clientInfo.name` (e.g., `claude-code`, `codex-cli`, `antigravity`, `gemini-cli`) and its corresponding synced rule file matches the live FNV-1a fingerprint, `get_todo` and `manage_todo(claim)` omit duplicate guardrail text and return `guardrails_deduped: true` while keeping L2 `veins_card` intact.
+- **MCP Deduplication**: When an MCP client identifies itself in `initialize.clientInfo.name` (e.g., `claude-code`, `codex-cli`, `antigravity`, `gemini-cli`) and its corresponding synced rule file matches the live FNV-1a fingerprint, `todo(action="get")` and `todo(action="claim")` omit duplicate guardrail text and return `guardrails_deduped: true` while keeping L2 `veins_card` intact.
 
 ---
 
@@ -241,7 +241,7 @@ A `CausalVein` is a declarative, human-and-AI-readable architectural spine captu
 ```mermaid
 flowchart LR
     subgraph Model["CausalVein Schema (veins.json)"]
-        META["id, title (+ alias), layout (5 archetypes)<br/>perspective (flow | data | deps)<br/>pin_to_ide_rules, human_locked"]
+        META["id, title (+ alias), layout (5 archetypes)<br/>perspective (flow | data | deps)<br/>pin_to_ide_rules"]
         SPINE["Ordered Spine (CausalVeinNode[])<br/>path + optional #symbol + relation + side"]
         BR["Recursive Branches<br/>(max depth 8, max 64 nodes)"]
         XL["Cross Links (max 64)<br/>from_path -> to_path"]

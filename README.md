@@ -8,7 +8,7 @@ Everyone is building tools to help AI read your code. The real bottleneck in AI-
 
 An agent can edit 15 files in two minutes and pass every unit test, while a flat Git diff hides the cross-layer blast radius. Worse, agents routinely bypass existing core wrappers and duplicate logic that compiles cleanly while quietly eroding your architecture, as static `CLAUDE.md` / `.cursor/rules` files go stale within days. **AmberVein `v1.1.0`** puts human oversight back in front:
 
-- **Immediate Day-0 Context (`<15ms`, zero repo files)**: Offline static dependency + Git co-change & 90-day rework indexing stored strictly in your OS cache directory (~18% measured net token savings across 72 isolated runs with zero hand-written docs).
+- **Immediate Day-0 Context (`<15ms`, zero repo files)**: Offline static dependency + Git co-change & 90-day rework indexing stored strictly in your OS cache directory (**-17.9% mean tokens vs. bare agents** across 48 pure Day-0 external OSS runs; roughly on par with expert hand-written zero-staleness `AGENTS.md` at -3.1% overall — see benchmark table below).
 - **Clear Human Review Cockpit (Free, 100% Offline Desktop)**: Translate live diffs into Feature Flows, press `X` for AI X-Ray to inspect the exact 1–2 hop context fed to the agent, and review a pre-commit handoff brief.
 - **Targeted Protection Without Slowing Refactors**: Lock only 5–12 load-bearing invariants (`human_locked`; leave exploration zones open for clean refactoring), enforced deterministically in milliseconds via the Apache-2.0 Rust core (`ambervein-core`) and an ultra-slim 8-tool MCP / CLI (`ambervein-cli`, `9,540 B`).
 
@@ -64,8 +64,8 @@ AmberVein deliberately skips heavy full-repo AST call graphs, graph databases, a
 
 See the verbatim Desktop CSP, capability surface, and verification commands in **[SECURITY.md](./SECURITY.md)**.
 
-1. **Fully Open & Auditable Core + MCP**: The core engine (`crates/ambervein-core`), CLI & 8-tool MCP server (`crates/ambervein-cli`), and `.ambervein/` Schema v3 data format are licensed under **Apache-2.0** with zero network dependencies and zero `std::net` usage (enforced in CI).
-2. **100% Local Offline Desktop by Default (Zero Telemetry, No Login)**: Strict local-only Tauri CSP with zero public outbound domains; the desktop app **never initiates external network requests on startup**. Update checks are strictly manual (`updater.endpoints: []`) and degrade silently when offline or unconfigured.
+1. **Publicly Auditable Open-Source Core & MCP**: The core engine (`crates/ambervein-core`), CLI & 8-tool MCP server (`crates/ambervein-cli`), and `.ambervein/` Schema v3 data format are licensed under **Apache-2.0**, with public CI ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) enforcing zero network dependencies and zero `std::net` usage.
+2. **Offline-First Desktop Distribution (Currently Closed-Source & Unsigned)**: Packaged with zero public outbound domains in its Tauri CSP, zero telemetry, no login, and manual-only updater (`updater.endpoints: []`); see **[SECURITY.md](./SECURITY.md)** for the exact open-core vs. closed-desktop audit boundary and `SHA256SUMS.txt` verification steps.
 3. **Plaintext Data, Zero Lock-In & OS Cache Isolation**: Project metadata lives in local `ambervein_store.json` (Schema v3) or optional deterministic `BTreeMap`-sorted `.ambervein/` JSON; derived Day-0 context caches live strictly in OS `runtime_cache_dir()` and never pollute managed repositories.
 4. **Preview-Before-Write IDE Rules & Hooks**: Compile-to-IDE rule syncing is off by default and provides a full read-only preview before writing; updates touch only managed blocks while preserving hand-written user rules, with one-click zero-residue uninstall.
 
