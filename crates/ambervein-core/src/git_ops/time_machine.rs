@@ -3,7 +3,7 @@ use super::cmd::{
     git_repo_context, has_valid_head, read_current_branch_name, run_git_bounded,
     run_git_bounded_with_stdin, strip_repo_prefix, validate_commit_hash, GIT_CMD_TIMEOUT,
 };
-use super::make_git_cmd;
+use super::make_git_readonly_cmd;
 use crate::git_store::{
     parse_project_from_git_store_blobs, TRACKED_FILES as GIT_STORE_TRACKED_FILES,
 };
@@ -119,8 +119,6 @@ fn build_fallback_historical_project(base_project: &Project) -> Project {
         custom_fields: HashMap::new(),
         node_parent_overrides: HashMap::new(),
         node_orders: HashMap::new(),
-        human_locked_nodes: Vec::new(),
-        change_notices: Vec::new(),
         node_aliases: HashMap::new(),
         virtual_nodes: Vec::new(),
         hidden_nodes: Vec::new(),
@@ -142,7 +140,7 @@ fn collect_checkpoint_badges_by_commit(
     root: &Path,
 ) -> HashMap<String, Vec<GitTimeMachineCheckpointBadge>> {
     let mut map: HashMap<String, Vec<GitTimeMachineCheckpointBadge>> = HashMap::new();
-    let mut ref_cmd = make_git_cmd(root);
+    let mut ref_cmd = make_git_readonly_cmd(root);
     ref_cmd.args([
         "for-each-ref",
         "--sort=-creatordate",
@@ -254,7 +252,7 @@ pub fn list_git_time_machine_frames(
     let capped_limit = limit.unwrap_or(60).clamp(1, 200);
     let fetch_count = capped_limit + 1;
 
-    let mut log_cmd = make_git_cmd(root);
+    let mut log_cmd = make_git_readonly_cmd(root);
     log_cmd.args([
         "-c",
         "core.quotepath=false",
@@ -352,7 +350,7 @@ pub fn list_git_time_machine_frames(
             stdin_buf.push_str(&ctx.prefix);
             stdin_buf.push_str(".ambervein/project.json\n");
         }
-        let mut check_cmd = make_git_cmd(&ctx.top_level);
+        let mut check_cmd = make_git_readonly_cmd(&ctx.top_level);
         check_cmd.args(["cat-file", "--batch-check=%(objecttype)"]);
         if let Ok(check_out) =
             run_git_bounded_with_stdin(check_cmd, stdin_buf.as_bytes(), GIT_CMD_TIMEOUT)
@@ -416,7 +414,7 @@ pub fn read_git_time_machine_snapshot_with_locale(
     };
 
     // 1. Verify target resolves to an actual commit and obtain canonical 40-char hash
-    let mut rev_cmd = make_git_cmd(&ctx.top_level);
+    let mut rev_cmd = make_git_readonly_cmd(&ctx.top_level);
     rev_cmd.args([
         "rev-parse",
         "--verify",
@@ -441,7 +439,7 @@ pub fn read_git_time_machine_snapshot_with_locale(
     }
 
     // 2. Fetch commit metadata
-    let mut meta_cmd = make_git_cmd(&ctx.top_level);
+    let mut meta_cmd = make_git_readonly_cmd(&ctx.top_level);
     meta_cmd.args([
         "-c",
         "core.quotepath=false",
@@ -471,7 +469,7 @@ pub fn read_git_time_machine_snapshot_with_locale(
     let authored_at = meta_parts.next().unwrap_or("").trim().to_string();
 
     // 3. Enumerate historical tree entries purely from Git object DB (`git ls-tree -r -l -z`)
-    let mut ls_cmd = make_git_cmd(&ctx.top_level);
+    let mut ls_cmd = make_git_readonly_cmd(&ctx.top_level);
     ls_cmd.args([
         "-c",
         "core.quotepath=false",
@@ -555,7 +553,7 @@ pub fn read_git_time_machine_snapshot_with_locale(
         batch_stdin.push_str(fname);
         batch_stdin.push('\n');
     }
-    let mut cat_cmd = make_git_cmd(&ctx.top_level);
+    let mut cat_cmd = make_git_readonly_cmd(&ctx.top_level);
     cat_cmd.args(["cat-file", "--batch"]);
     let cat_out = run_git_bounded_with_stdin(cat_cmd, batch_stdin.as_bytes(), GIT_CMD_TIMEOUT)
         .map_err(StoreError::RuleViolation)?;

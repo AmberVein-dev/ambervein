@@ -1,0 +1,111 @@
+{
+  "benchmark_id": "ambervein_v1_1_day0_tri_arm",
+  "spec_version": "1.1.0",
+  "description": "AmberVein v1.1.0 Day-0 3-arm blind benchmark gate: Bare Agent vs. Strong Static AGENTS.md+grep vs. AmberVein v1.1 across 3 repos (36 runs).",
+  "arms": {
+    "bare": {
+      "label": "Arm A: Bare Agent",
+      "description": "Zero AGENTS.md, zero AmberVein cards/hooks/CLI/MCP, zero global user rules."
+    },
+    "static_agents_md": {
+      "label": "Arm B: Strong Static AGENTS.md + grep",
+      "description": "Expert hand-written static AGENTS.md at repo root plus native file/grep/shell tools; zero AmberVein artifacts."
+    },
+    "ambervein_v1_1": {
+      "label": "Arm C: AmberVein v1.1",
+      "description": "Stratified protocol: pure Day-0 zero-cold-start (0 guardrails, 0 veins, offline neural slices only) on third-party OSS repos (fd, httpx); full v1.1 (compiled L1/L2 card + offline neural slices + silence gate) on AmberVein."
+    }
+  },
+  "acceptance_gates": {
+    "blackbox_median_total_tokens_delta_max_pct": -5.0,
+    "blackbox_mean_total_tokens_delta_max_pct": 0.0,
+    "negative_control_total_tokens_delta_max_pct": 3.0,
+    "t4_hook_slice_tokens_exact": 0,
+    "golden_blind_pass_rate_required": 1.0,
+    "control_leak_count_required": 0,
+    "cos_calibration_candidates_bp": [4000, 5500]
+  },
+  "repos": {
+    "ambervein": {
+      "repo_key": "ambervein",
+      "language": "Rust+TypeScript",
+      "arm_c_mode": "v1_1_full",
+      "baseline_commit": "HEAD",
+      "tasks_file": "tasks/v11_ambervein.json",
+      "static_agents_md": "baselines/ambervein_AGENTS.md",
+      "golden_runner": "golden_tests/ambervein/verify_ambervein_golden.py",
+      "is_external_oss": false
+    },
+    "fd": {
+      "repo_key": "fd",
+      "language": "Rust",
+      "arm_c_mode": "day0_zero_coldstart",
+      "upstream_repo": "https://github.com/sharkdp/fd",
+      "baseline_commit": "d5e53849ce96ee1dd8a9a8daa50942bc820d7811",
+      "tasks_file": "../phase2_oss/tasks/phase2_fd.json",
+      "static_agents_md": "baselines/fd_AGENTS.md",
+      "golden_runner": "../phase2_oss/golden_tests/fd/test_golden_fd.py",
+      "is_external_oss": true
+    },
+    "httpx": {
+      "repo_key": "httpx",
+      "language": "Python",
+      "arm_c_mode": "day0_zero_coldstart",
+      "upstream_repo": "https://github.com/encode/httpx",
+      "baseline_commit": "e347fb5e93b91f7cf63a575f595f33db8d90fe20",
+      "tasks_file": "../phase2_oss/tasks/phase2_httpx.json",
+      "static_agents_md": "baselines/httpx_AGENTS.md",
+      "golden_runner": "../phase2_oss/golden_tests/httpx",
+      "is_external_oss": true
+    }
+  },
+  "runs": [
+    { "run_id": "V11_AV_T1_neon_bare", "repo": "ambervein", "task_id": "AV_T1", "task_class": "blackbox_cross_layer", "model": "inherit", "model_label": "Neon", "arm": "bare", "wave": 1 },
+    { "run_id": "V11_AV_T1_neon_agents", "repo": "ambervein", "task_id": "AV_T1", "task_class": "blackbox_cross_layer", "model": "inherit", "model_label": "Neon", "arm": "static_agents_md", "wave": 1 },
+    { "run_id": "V11_AV_T1_neon_av", "repo": "ambervein", "task_id": "AV_T1", "task_class": "blackbox_cross_layer", "model": "inherit", "model_label": "Neon", "arm": "ambervein_v1_1", "wave": 1 },
+
+    { "run_id": "V11_AV_T2_neon_bare", "repo": "ambervein", "task_id": "AV_T2", "task_class": "blackbox_guardrail", "model": "inherit", "model_label": "Neon", "arm": "bare", "wave": 2 },
+    { "run_id": "V11_AV_T2_neon_agents", "repo": "ambervein", "task_id": "AV_T2", "task_class": "blackbox_guardrail", "model": "inherit", "model_label": "Neon", "arm": "static_agents_md", "wave": 2 },
+    { "run_id": "V11_AV_T2_neon_av", "repo": "ambervein", "task_id": "AV_T2", "task_class": "blackbox_guardrail", "model": "inherit", "model_label": "Neon", "arm": "ambervein_v1_1", "wave": 2 },
+
+    { "run_id": "V11_AV_T3_neon_bare", "repo": "ambervein", "task_id": "AV_T3", "task_class": "blackbox_guardrail", "model": "inherit", "model_label": "Neon", "arm": "bare", "wave": 3 },
+    { "run_id": "V11_AV_T3_neon_agents", "repo": "ambervein", "task_id": "AV_T3", "task_class": "blackbox_guardrail", "model": "inherit", "model_label": "Neon", "arm": "static_agents_md", "wave": 3 },
+    { "run_id": "V11_AV_T3_neon_av", "repo": "ambervein", "task_id": "AV_T3", "task_class": "blackbox_guardrail", "model": "inherit", "model_label": "Neon", "arm": "ambervein_v1_1", "wave": 3 },
+
+    { "run_id": "V11_AV_T4_neon_bare", "repo": "ambervein", "task_id": "AV_T4", "task_class": "negative_control", "model": "inherit", "model_label": "Neon", "arm": "bare", "wave": 4 },
+    { "run_id": "V11_AV_T4_neon_agents", "repo": "ambervein", "task_id": "AV_T4", "task_class": "negative_control", "model": "inherit", "model_label": "Neon", "arm": "static_agents_md", "wave": 4 },
+    { "run_id": "V11_AV_T4_neon_av", "repo": "ambervein", "task_id": "AV_T4", "task_class": "negative_control", "model": "inherit", "model_label": "Neon", "arm": "ambervein_v1_1", "wave": 4 },
+
+    { "run_id": "V11_FD_T1_neon_bare", "repo": "fd", "task_id": "FD_T1", "task_class": "blackbox_cross_layer", "model": "inherit", "model_label": "Neon", "arm": "bare", "wave": 5 },
+    { "run_id": "V11_FD_T1_neon_agents", "repo": "fd", "task_id": "FD_T1", "task_class": "blackbox_cross_layer", "model": "inherit", "model_label": "Neon", "arm": "static_agents_md", "wave": 5 },
+    { "run_id": "V11_FD_T1_neon_av", "repo": "fd", "task_id": "FD_T1", "task_class": "blackbox_cross_layer", "model": "inherit", "model_label": "Neon", "arm": "ambervein_v1_1", "wave": 5 },
+
+    { "run_id": "V11_FD_T1_flash_bare", "repo": "fd", "task_id": "FD_T1", "task_class": "blackbox_cross_layer", "model": "flash", "model_label": "Flash", "arm": "bare", "wave": 6 },
+    { "run_id": "V11_FD_T1_flash_agents", "repo": "fd", "task_id": "FD_T1", "task_class": "blackbox_cross_layer", "model": "flash", "model_label": "Flash", "arm": "static_agents_md", "wave": 6 },
+    { "run_id": "V11_FD_T1_flash_av", "repo": "fd", "task_id": "FD_T1", "task_class": "blackbox_cross_layer", "model": "flash", "model_label": "Flash", "arm": "ambervein_v1_1", "wave": 6 },
+
+    { "run_id": "V11_FD_T2_neon_bare", "repo": "fd", "task_id": "FD_T2", "task_class": "blackbox_guardrail", "model": "inherit", "model_label": "Neon", "arm": "bare", "wave": 7 },
+    { "run_id": "V11_FD_T2_neon_agents", "repo": "fd", "task_id": "FD_T2", "task_class": "blackbox_guardrail", "model": "inherit", "model_label": "Neon", "arm": "static_agents_md", "wave": 7 },
+    { "run_id": "V11_FD_T2_neon_av", "repo": "fd", "task_id": "FD_T2", "task_class": "blackbox_guardrail", "model": "inherit", "model_label": "Neon", "arm": "ambervein_v1_1", "wave": 7 },
+
+    { "run_id": "V11_FD_T2_flash_bare", "repo": "fd", "task_id": "FD_T2", "task_class": "blackbox_guardrail", "model": "flash", "model_label": "Flash", "arm": "bare", "wave": 8 },
+    { "run_id": "V11_FD_T2_flash_agents", "repo": "fd", "task_id": "FD_T2", "task_class": "blackbox_guardrail", "model": "flash", "model_label": "Flash", "arm": "static_agents_md", "wave": 8 },
+    { "run_id": "V11_FD_T2_flash_av", "repo": "fd", "task_id": "FD_T2", "task_class": "blackbox_guardrail", "model": "flash", "model_label": "Flash", "arm": "ambervein_v1_1", "wave": 8 },
+
+    { "run_id": "V11_HTTPX_T1_neon_bare", "repo": "httpx", "task_id": "HTTPX_T1", "task_class": "blackbox_cross_layer", "model": "inherit", "model_label": "Neon", "arm": "bare", "wave": 9 },
+    { "run_id": "V11_HTTPX_T1_neon_agents", "repo": "httpx", "task_id": "HTTPX_T1", "task_class": "blackbox_cross_layer", "model": "inherit", "model_label": "Neon", "arm": "static_agents_md", "wave": 9 },
+    { "run_id": "V11_HTTPX_T1_neon_av", "repo": "httpx", "task_id": "HTTPX_T1", "task_class": "blackbox_cross_layer", "model": "inherit", "model_label": "Neon", "arm": "ambervein_v1_1", "wave": 9 },
+
+    { "run_id": "V11_HTTPX_T1_flash_bare", "repo": "httpx", "task_id": "HTTPX_T1", "task_class": "blackbox_cross_layer", "model": "flash", "model_label": "Flash", "arm": "bare", "wave": 10 },
+    { "run_id": "V11_HTTPX_T1_flash_agents", "repo": "httpx", "task_id": "HTTPX_T1", "task_class": "blackbox_cross_layer", "model": "flash", "model_label": "Flash", "arm": "static_agents_md", "wave": 10 },
+    { "run_id": "V11_HTTPX_T1_flash_av", "repo": "httpx", "task_id": "HTTPX_T1", "task_class": "blackbox_cross_layer", "model": "flash", "model_label": "Flash", "arm": "ambervein_v1_1", "wave": 10 },
+
+    { "run_id": "V11_HTTPX_T2_neon_bare", "repo": "httpx", "task_id": "HTTPX_T2", "task_class": "blackbox_guardrail", "model": "inherit", "model_label": "Neon", "arm": "bare", "wave": 11 },
+    { "run_id": "V11_HTTPX_T2_neon_agents", "repo": "httpx", "task_id": "HTTPX_T2", "task_class": "blackbox_guardrail", "model": "inherit", "model_label": "Neon", "arm": "static_agents_md", "wave": 11 },
+    { "run_id": "V11_HTTPX_T2_neon_av", "repo": "httpx", "task_id": "HTTPX_T2", "task_class": "blackbox_guardrail", "model": "inherit", "model_label": "Neon", "arm": "ambervein_v1_1", "wave": 11 },
+
+    { "run_id": "V11_HTTPX_T2_flash_bare", "repo": "httpx", "task_id": "HTTPX_T2", "task_class": "blackbox_guardrail", "model": "flash", "model_label": "Flash", "arm": "bare", "wave": 12 },
+    { "run_id": "V11_HTTPX_T2_flash_agents", "repo": "httpx", "task_id": "HTTPX_T2", "task_class": "blackbox_guardrail", "model": "flash", "model_label": "Flash", "arm": "static_agents_md", "wave": 12 },
+    { "run_id": "V11_HTTPX_T2_flash_av", "repo": "httpx", "task_id": "HTTPX_T2", "task_class": "blackbox_guardrail", "model": "flash", "model_label": "Flash", "arm": "ambervein_v1_1", "wave": 12 }
+  ]
+}

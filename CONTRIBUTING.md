@@ -55,11 +55,11 @@ AmberVein is a governance tool; contributors must uphold the same invariants we 
 4. **Safe Path Validation & Containment**: Never join untrusted user/repository paths directly with `Path::join` for filesystem reads or writes. Always route through `scanner::validate_rel_path` and `scanner::resolve_node_path` (or symlink-safe target resolution in `guardrails_compiler.rs`).
 5. **Storage & Schema Discipline**:
    - Never bypass `ProjectStore` with raw `std::fs` reads/writes to `ambervein_store.json`.
-   - Maintain backward compatibility with `CURRENT_SCHEMA_VERSION = 2` using `#[serde(default, skip_serializing_if = ...)]` for additive fields. Breaking schema changes require incrementing `CURRENT_SCHEMA_VERSION` and adding a backup-first migration in `migrations.rs`.
+   - Maintain backward compatibility with `CURRENT_SCHEMA_VERSION = 3` using `#[serde(default, skip_serializing_if = ...)]` for additive fields. Breaking schema changes require incrementing `CURRENT_SCHEMA_VERSION` and adding a backup-first migration in `migrations.rs`.
    - Keep `.ambervein/` serialization 100% deterministic (`BTreeMap` key ordering, never serialize machine-local `root_path` or active `ide_sync.enabled` into `.ambervein/`).
 6. **Human Sovereignty & Non-Destructive Default**:
    - MCP tools must never mutate, rename, or delete managed repository source files on disk.
-   - AI/MCP actions must never lock, overwrite, delete, or unlock `human_locked` guardrails, `human_locked` causal veins, or `human_locked_nodes`. Locking is strictly human-only via CLI or Desktop UI.
+   - AI/MCP actions must never lock, overwrite, delete, or unlock `human_locked` guardrails (the sole human lock across AmberVein). Locking is strictly human-only via CLI or Desktop UI (`HumanApprovalSeal`).
    - Compile-to-IDE (`guardrails_compiler.rs`) must preserve all hand-written content outside `<!-- ambervein:guardrails:start ... -->` / `<!-- ambervein:guardrails:end -->` markers and must never write without explicit human opt-in.
 7. **No Weakened Tests**: Never skip, delete, or loosen an existing test to make a change pass. Every bug fix or new CLI/MCP behavior must include deterministic regression tests (including edge cases and failure paths).
 
@@ -68,5 +68,5 @@ AmberVein is a governance tool; contributors must uphold the same invariants we 
 1. **Open an Issue First for Large Changes**: For new CLI flags, MCP schema changes, `.ambervein/` format additions, or architectural refactors, open a discussion or issue before writing code so design trade-offs are aligned early.
 2. **Keep PRs Focused**: One logical fix or feature per PR; avoid mixing unrelated formatting churn with behavioral changes.
 3. **Commit Style**: Write clear, concise English commit messages describing *what* changed and *why* (e.g., `fix(guardrails_audit): propagate diff truncation flag on large working trees`).
-4. **Cross-Layer Check**: If your PR changes a domain type in `ambervein-core/src/models.rs`, verify serialization round-trips in both `ambervein_store.json` and `.ambervein/` (`git_store.rs`), CLI flags (`ambervein-cli/src/main.rs`), and MCP tool schemas (`ambervein-cli/src/mcp.rs`).
+4. **Cross-Layer Check**: If your PR changes a domain type in `ambervein-core/src/models.rs`, verify serialization round-trips in both `ambervein_store.json` and `.ambervein/` (`git_store.rs`), CLI flags (`ambervein-cli/src/cli_args.rs`), and MCP tool schemas (`ambervein-cli/src/mcp/schema.rs`).
 5. **Licensing**: By submitting a pull request, you agree that your contributions will be licensed under the **Apache License, Version 2.0** (see `LICENSE` Section 5).

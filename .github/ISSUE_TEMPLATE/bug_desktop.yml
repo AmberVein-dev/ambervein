@@ -11,7 +11,7 @@ body:
     id: app_version
     attributes:
       label: Desktop App Version & Installer Type / 版本与安装包类型
-      placeholder: "e.g. v1.0.0 (AmberVein_1.0.0_x64_en-US.msi or x64-setup.exe)"
+      placeholder: "e.g. v1.1.0 (AmberVein_1.1.0_x64_en-US.msi or x64-setup.exe)"
     validations:
       required: true
 

@@ -1,12 +1,12 @@
 use super::cmd::{
     find_ancestor_dot_git, git_head_object_type, git_repo_context, has_valid_head,
     is_path_in_index, normalize_rel_path, read_current_branch_name, resolve_git_dirs,
-    run_git_bounded, strip_repo_prefix, to_repo_path, validate_commit_hash, NumstatMap,
-    GIT_CMD_TIMEOUT,
+    run_git_bounded, strip_repo_prefix, to_repo_path, validate_commit_hash, GitRepoContext,
+    NumstatMap, GIT_CMD_TIMEOUT,
 };
-use super::make_git_cmd;
+use super::{make_git_cmd, make_git_readonly_cmd};
 use crate::models::Project;
-use crate::scanner::{is_path_locked, resolve_node_path};
+use crate::scanner::resolve_node_path;
 use crate::store::StoreError;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -38,13 +38,14 @@ pub enum GitFileKind {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GitFileStatus {
     pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_path: Option<String>,
     pub kind: GitFileKind,
     pub staged: bool,
     pub unstaged: bool,
     pub can_revert: bool,
     pub insertions: Option<usize>,
     pub deletions: Option<usize>,
-    pub is_locked_violation: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -56,7 +57,6 @@ pub struct GitWorkspaceSnapshot {
     pub behind: usize,
     pub files: Vec<GitFileStatus>,
     pub dir_counts: HashMap<String, usize>,
-    pub locked_violations: Vec<String>,
     pub captured_at: String,
 }
 
@@ -124,7 +124,6 @@ pub(super) struct ParsedStatusV2 {
     pub(super) behind: usize,
     pub(super) files: Vec<GitFileStatus>,
     pub(super) dir_counts: HashMap<String, usize>,
-    pub(super) locked_violations: Vec<String>,
 }
 
 fn hash_file_meta(path: &Path, label: &str, hasher: &mut impl Hasher) -> bool {
@@ -166,6 +165,12 @@ fn hash_worktree_shallow(
         ) {
             continue;
         }
+        // Precisely skip AmberVein's dev-mode `data/` directory ONLY when it hosts
+        // `ambervein_store.json` at depth 0, preventing 1.5s self-trigger refresh loops
+        // without blindly ignoring unrelated user `data/` directories.
+        if depth == 0 && name == "data" && entry.path().join("ambervein_store.json").is_file() {
+            continue;
+        }
         let Ok(ft) = entry.file_type() else { continue };
         if ft.is_symlink() {
             continue;
@@ -189,7 +194,7 @@ pub fn detect_git_summary(root: &Path) -> (Option<String>, usize) {
     let Some(ctx) = git_repo_context(root) else {
         return (None, 0);
     };
-    let mut cmd = make_git_cmd(root);
+    let mut cmd = make_git_readonly_cmd(root);
     cmd.args(["status", "--porcelain=v2", "--branch", "-z", "-uall", "--", "."]);
     let Ok(out) = run_git_bounded(cmd, GIT_CMD_TIMEOUT) else {
         return (None, 0);
@@ -198,7 +203,7 @@ pub fn detect_git_summary(root: &Path) -> (Option<String>, usize) {
         return (None, 0);
     }
     let stdout = String::from_utf8_lossy(&out.stdout);
-    let parsed = parse_porcelain_v2_z(&stdout, &ctx.prefix, &HashMap::new(), &[]);
+    let parsed = parse_porcelain_v2_z(&stdout, &ctx.prefix, &HashMap::new());
     (parsed.branch, parsed.files.len())
 }
 
@@ -255,7 +260,6 @@ pub(super) fn parse_porcelain_v2_z(
     stdout: &str,
     repo_prefix: &str,
     numstats: &NumstatMap,
-    locked_nodes: &[String],
 ) -> ParsedStatusV2 {
     let mut branch: Option<String> = None;
     let mut head_short: Option<String> = None;
@@ -263,7 +267,6 @@ pub(super) fn parse_porcelain_v2_z(
     let mut behind = 0usize;
     let mut files = Vec::new();
     let mut dir_counts: HashMap<String, usize> = HashMap::new();
-    let mut locked_violations = Vec::new();
 
     let tokens: Vec<&str> = stdout.split('\0').collect();
     let mut i = 0usize;
@@ -304,7 +307,7 @@ pub(super) fn parse_porcelain_v2_z(
 
         let has_head = head_short.is_some();
 
-        let (repo_path, kind, staged, unstaged, can_revert) = if rec.starts_with("1 ") {
+        let (repo_path, orig_repo_path, kind, staged, unstaged, can_revert) = if rec.starts_with("1 ") {
             let parts: Vec<&str> = rec.splitn(9, ' ').collect();
             if parts.len() < 9 {
                 continue;
@@ -328,12 +331,16 @@ pub(super) fn parse_porcelain_v2_z(
             let staged = x != '.';
             let unstaged = y != '.';
             let can_revert = has_head && m_head != "000000" && m_head != "160000";
-            (parts[8], kind, staged, unstaged, can_revert)
+            (parts[8], None, kind, staged, unstaged, can_revert)
         } else if rec.starts_with("2 ") {
             let parts: Vec<&str> = rec.splitn(10, ' ').collect();
-            if i < tokens.len() {
+            let orig_repo_path = if i < tokens.len() {
+                let orig = tokens[i];
                 i += 1; // consume origPath
-            }
+                Some(orig)
+            } else {
+                None
+            };
             if parts.len() < 10 {
                 continue;
             }
@@ -352,7 +359,12 @@ pub(super) fn parse_porcelain_v2_z(
             };
             let staged = x != '.';
             let unstaged = y != '.';
-            (parts[9], kind, staged, unstaged, false)
+            let orig_for_rename = if kind == GitFileKind::Renamed {
+                orig_repo_path
+            } else {
+                None
+            };
+            (parts[9], orig_for_rename, kind, staged, unstaged, false)
         } else if rec.starts_with("u ") {
             let parts: Vec<&str> = rec.splitn(11, ' ').collect();
             if parts.len() < 11 {
@@ -360,22 +372,24 @@ pub(super) fn parse_porcelain_v2_z(
             }
             let m_ours = parts[4];
             let can_revert = has_head && m_ours != "000000" && m_ours != "160000";
-            (parts[10], GitFileKind::Conflicted, true, true, can_revert)
+            (parts[10], None, GitFileKind::Conflicted, true, true, can_revert)
         } else if let Some(untracked_path) = rec.strip_prefix("? ") {
-            (untracked_path, GitFileKind::Untracked, false, true, false)
+            (untracked_path, None, GitFileKind::Untracked, false, true, false)
         } else {
             continue;
         };
 
-        let Some(path) = strip_repo_prefix(repo_path, repo_prefix) else {
-            continue;
+        let old_path = orig_repo_path.and_then(|op| strip_repo_prefix(op, repo_prefix));
+        let (path, old_path, kind) = match strip_repo_prefix(repo_path, repo_prefix) {
+            Some(new_local) => (new_local, old_path, kind),
+            None => match old_path {
+                // File renamed/moved out of this sub-project prefix: treat as deletion of old_path.
+                Some(old_local) => (old_local, None, GitFileKind::Deleted),
+                None => continue,
+            },
         };
 
         let (insertions, deletions) = numstats.get(&path).copied().unwrap_or((None, None));
-        let is_locked_violation = is_path_locked(&path, locked_nodes);
-        if is_locked_violation {
-            locked_violations.push(path.clone());
-        }
 
         let mut cur = path.as_str();
         while let Some(idx) = cur.rfind('/') {
@@ -389,13 +403,13 @@ pub(super) fn parse_porcelain_v2_z(
 
         files.push(GitFileStatus {
             path,
+            old_path,
             kind,
             staged,
             unstaged,
             can_revert,
             insertions,
             deletions,
-            is_locked_violation,
         });
     }
 
@@ -406,7 +420,6 @@ pub(super) fn parse_porcelain_v2_z(
         behind,
         files,
         dir_counts,
-        locked_violations,
     }
 }
 
@@ -497,26 +510,32 @@ pub(super) fn truncate_diff_text(raw: String, stdout_truncated: bool) -> String 
     out
 }
 
-/// Inspect full working-tree Git status for a project, including numstat and locked-node violations.
-pub fn inspect_git_workspace(project: &Project) -> GitWorkspaceSnapshot {
+/// Inspect full working-tree Git status for a project, including numstat, and also return the
+/// resolved `GitRepoContext` so downstream workspace audits (`8->4 git`) can reuse both without
+/// spawning duplicate `rev-parse` / `status` / `numstat` subprocesses.
+pub fn inspect_git_workspace_with_context(
+    project: &Project,
+) -> (GitWorkspaceSnapshot, Option<GitRepoContext>) {
     let root = Path::new(&project.root_path);
     let captured_at = Utc::now().to_rfc3339();
 
     let Some(ctx) = git_repo_context(root) else {
-        return GitWorkspaceSnapshot {
-            is_git_repo: false,
-            branch: None,
-            head_short: None,
-            ahead: 0,
-            behind: 0,
-            files: Vec::new(),
-            dir_counts: HashMap::new(),
-            locked_violations: Vec::new(),
-            captured_at,
-        };
+        return (
+            GitWorkspaceSnapshot {
+                is_git_repo: false,
+                branch: None,
+                head_short: None,
+                ahead: 0,
+                behind: 0,
+                files: Vec::new(),
+                dir_counts: HashMap::new(),
+                captured_at,
+            },
+            None,
+        );
     };
 
-    let mut status_cmd = make_git_cmd(root);
+    let mut status_cmd = make_git_readonly_cmd(root);
     status_cmd.args(["status", "--porcelain=v2", "--branch", "-z", "-uall", "--", "."]);
     let status_stdout = run_git_bounded(status_cmd, GIT_CMD_TIMEOUT)
         .ok()
@@ -530,11 +549,11 @@ pub fn inspect_git_workspace(project: &Project) -> GitWorkspaceSnapshot {
         .take(8)
         .any(|line| line.starts_with("# branch.oid ") && !line.ends_with("(initial)"));
 
-    let mut numstat_cmd = make_git_cmd(root);
+    let mut numstat_cmd = make_git_readonly_cmd(root);
     if has_head {
-        numstat_cmd.args(["diff", "--numstat", "-z", "HEAD", "--", "."]);
+        numstat_cmd.args(["diff", "--no-ext-diff", "--numstat", "-z", "HEAD", "--", "."]);
     } else {
-        numstat_cmd.args(["diff", "--numstat", "-z", "--cached", "--", "."]);
+        numstat_cmd.args(["diff", "--no-ext-diff", "--numstat", "-z", "--cached", "--", "."]);
     }
     let numstats = run_git_bounded(numstat_cmd, GIT_CMD_TIMEOUT)
         .ok()
@@ -542,24 +561,26 @@ pub fn inspect_git_workspace(project: &Project) -> GitWorkspaceSnapshot {
         .map(|o| parse_numstat_z(&String::from_utf8_lossy(&o.stdout), &ctx.prefix))
         .unwrap_or_default();
 
-    let parsed = parse_porcelain_v2_z(
-        &status_stdout,
-        &ctx.prefix,
-        &numstats,
-        &project.human_locked_nodes,
-    );
+    let parsed = parse_porcelain_v2_z(&status_stdout, &ctx.prefix, &numstats);
 
-    GitWorkspaceSnapshot {
-        is_git_repo: true,
-        branch: parsed.branch,
-        head_short: parsed.head_short,
-        ahead: parsed.ahead,
-        behind: parsed.behind,
-        files: parsed.files,
-        dir_counts: parsed.dir_counts,
-        locked_violations: parsed.locked_violations,
-        captured_at,
-    }
+    (
+        GitWorkspaceSnapshot {
+            is_git_repo: true,
+            branch: parsed.branch,
+            head_short: parsed.head_short,
+            ahead: parsed.ahead,
+            behind: parsed.behind,
+            files: parsed.files,
+            dir_counts: parsed.dir_counts,
+            captured_at,
+        },
+        Some(ctx),
+    )
+}
+
+/// Inspect full working-tree Git status for a project, including numstat.
+pub fn inspect_git_workspace(project: &Project) -> GitWorkspaceSnapshot {
+    inspect_git_workspace_with_context(project).0
 }
 
 /// Read unified diff for a single relative file path against HEAD (or synthesize diff for untracked text files).
@@ -664,8 +685,8 @@ pub fn read_git_file_diff(project: &Project, rel_path: &str) -> Result<GitFileDi
         });
     }
 
-    let mut cmd = make_git_cmd(root);
-    cmd.args(["-c", "core.quotepath=false", "diff"]);
+    let mut cmd = make_git_readonly_cmd(root);
+    cmd.args(["-c", "core.quotepath=false", "diff", "--no-ext-diff"]);
     if has_head {
         cmd.arg("HEAD");
     } else {
@@ -686,8 +707,8 @@ pub fn read_git_file_diff(project: &Project, rel_path: &str) -> Result<GitFileDi
 
     // On an unborn-HEAD repo, also append unstaged changes on top of staged file if any exist
     if !has_head {
-        let mut wt_cmd = make_git_cmd(root);
-        wt_cmd.args(["-c", "core.quotepath=false", "diff", "--", &norm]);
+        let mut wt_cmd = make_git_readonly_cmd(root);
+        wt_cmd.args(["-c", "core.quotepath=false", "diff", "--no-ext-diff", "--", &norm]);
         if let Ok(wt_out) = run_git_bounded(wt_cmd, GIT_CMD_TIMEOUT) {
             if wt_out.status.success() && !wt_out.stdout.is_empty() {
                 if !raw_diff.is_empty() && !raw_diff.ends_with('\n') {
@@ -723,6 +744,83 @@ pub fn read_git_file_diff(project: &Project, rel_path: &str) -> Result<GitFileDi
         insertions: if is_binary { None } else { Some(insertions) },
         deletions: if is_binary { None } else { Some(deletions) },
     })
+}
+
+/// Read unified diff for a single relative file path, optionally diffing from a historical
+/// `since_commit` (e.g. a BACE-Lite `anchor_commit`) and/or capping output lines via `max_lines`.
+/// Reuses `make_git_readonly_cmd` + `validate_commit_hash` with zero new MCP parameters.
+pub fn read_git_file_diff_with_options(
+    project: &Project,
+    rel_path: &str,
+    since_commit: Option<&str>,
+    max_lines: Option<usize>,
+) -> Result<GitFileDiff, StoreError> {
+    let mut diff = if let Some(raw_commit) = since_commit.map(str::trim).filter(|s| !s.is_empty()) {
+        let valid_hash = validate_commit_hash(raw_commit)?;
+        let root = Path::new(&project.root_path);
+        if git_repo_context(root).is_none() {
+            return Err(StoreError::RuleViolation(
+                "Current project is not a Git repository".to_string(),
+            ));
+        }
+        let norm = normalize_rel_path(rel_path)?;
+        let mut cmd = make_git_readonly_cmd(root);
+        cmd.args([
+            "-c",
+            "core.quotepath=false",
+            "diff",
+            "--no-ext-diff",
+            &valid_hash,
+            "--",
+            &norm,
+        ]);
+        let output = run_git_bounded(cmd, GIT_CMD_TIMEOUT).map_err(StoreError::RuleViolation)?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(StoreError::RuleViolation(format!(
+                "git diff against '{}' failed: {}",
+                valid_hash, stderr
+            )));
+        }
+        let raw_diff = String::from_utf8_lossy(&output.stdout).to_string();
+        let is_binary = is_git_binary_diff(&raw_diff);
+        let mut insertions = 0usize;
+        let mut deletions = 0usize;
+        if !is_binary {
+            for line in raw_diff.lines() {
+                if line.starts_with('+') && !line.starts_with("+++") {
+                    insertions += 1;
+                } else if line.starts_with('-') && !line.starts_with("---") {
+                    deletions += 1;
+                }
+            }
+        }
+        GitFileDiff {
+            path: norm,
+            diff_text: truncate_diff_text(raw_diff, output.stdout_truncated),
+            is_binary,
+            is_untracked: false,
+            insertions: if is_binary { None } else { Some(insertions) },
+            deletions: if is_binary { None } else { Some(deletions) },
+        }
+    } else {
+        read_git_file_diff(project, rel_path)?
+    };
+
+    if let Some(raw_limit) = max_lines {
+        let cap = raw_limit.clamp(1, 2000);
+        let lines: Vec<&str> = diff.diff_text.lines().collect();
+        if lines.len() > cap {
+            let mut clipped = lines[..cap].join("\n");
+            clipped.push_str(&format!(
+                "\n... (diff truncated to {} of {} lines; pass a larger limit to inspect more)\n",
+                cap,
+                lines.len()
+            ));
+            diff.diff_text = clipped;
+        }
+    }
+    Ok(diff)
 }
 
 /// Safely revert a single tracked file that exists as a blob in `HEAD` (`git checkout HEAD -- <path>`).
@@ -871,7 +969,7 @@ pub fn read_git_log(project: &Project, limit: Option<usize>) -> GitLogSnapshot {
     let capped_limit = limit.unwrap_or(40).clamp(1, 200);
     let fetch_count = capped_limit + 1;
 
-    let mut cmd = make_git_cmd(root);
+    let mut cmd = make_git_readonly_cmd(root);
     cmd.args([
         "-c",
         "core.quotepath=false",
@@ -947,7 +1045,7 @@ pub fn read_git_node_log(
     let capped_limit = limit.unwrap_or(40).clamp(1, 200);
     let fetch_count = capped_limit + 1;
 
-    let mut cmd = make_git_cmd(root);
+    let mut cmd = make_git_readonly_cmd(root);
     cmd.args([
         "-c",
         "core.quotepath=false",
@@ -994,7 +1092,7 @@ pub fn read_git_commit_diff(
     };
 
     // 1. Fetch commit metadata + per-file numstat (handles root commits cleanly)
-    let mut meta_cmd = make_git_cmd(root);
+    let mut meta_cmd = make_git_readonly_cmd(root);
     meta_cmd.args([
         "-c",
         "core.quotepath=false",
@@ -1053,13 +1151,14 @@ pub fn read_git_commit_diff(
     }
 
     // 2. Fetch bounded unified patch
-    let mut patch_cmd = make_git_cmd(root);
+    let mut patch_cmd = make_git_readonly_cmd(root);
     patch_cmd.args([
         "-c",
         "core.quotepath=false",
         "show",
         "--format=",
         "--patch",
+        "--no-ext-diff",
         "--no-color",
         &clean_hash,
         "--",
@@ -1097,13 +1196,18 @@ pub fn read_git_commit_diff(
 #[derive(Debug, Clone)]
 pub struct GitAuditFileChange {
     pub path: String,
+    pub old_path: Option<String>,
     pub kind: GitFileKind,
     pub added_lines: Vec<(usize, String)>,
     pub deleted_line_count: usize,
 }
 
-/// Parse `git ... --name-status -z` output into `(local_rel_path, GitFileKind)` pairs.
-fn parse_name_status_z(stdout: &str, repo_prefix: &str) -> Vec<(String, GitFileKind)> {
+/// Parse `git ... --name-status -z` output into `(local_rel_path, GitFileKind, Option<old_local_path>)` triples.
+/// Preserves rename source `old_path` so L1 guardrail auditing never misses `git mv` on locked anchors.
+pub(super) fn parse_name_status_z(
+    stdout: &str,
+    repo_prefix: &str,
+) -> Vec<(String, GitFileKind, Option<String>)> {
     let tokens: Vec<&str> = stdout.split('\0').collect();
     let mut out = Vec::new();
     let mut i = 0usize;
@@ -1114,16 +1218,37 @@ fn parse_name_status_z(stdout: &str, repo_prefix: &str) -> Vec<(String, GitFileK
             continue;
         }
         let code = status.chars().next().unwrap_or('M');
-        let raw_path = if code == 'R' || code == 'C' {
+        if code == 'R' || code == 'C' {
             // Rename / copy has two NUL-terminated paths: old, then new
-            if i + 1 < tokens.len() {
-                let new_path = tokens[i + 1];
-                i += 2;
-                new_path
-            } else {
+            if i + 1 >= tokens.len() {
                 break;
             }
-        } else if i < tokens.len() {
+            let raw_old = tokens[i];
+            let raw_new = tokens[i + 1];
+            i += 2;
+            let local_new = strip_repo_prefix(raw_new, repo_prefix);
+            let local_old = strip_repo_prefix(raw_old, repo_prefix);
+            if code == 'R' {
+                match (local_new, local_old) {
+                    (Some(new_p), Some(old_p)) => {
+                        out.push((new_p, GitFileKind::Renamed, Some(old_p)));
+                    }
+                    (Some(new_p), None) => {
+                        out.push((new_p, GitFileKind::Added, None));
+                    }
+                    (None, Some(old_p)) => {
+                        // Renamed out of this sub-project root: equivalent to deleting old_p.
+                        out.push((old_p, GitFileKind::Deleted, None));
+                    }
+                    (None, None) => {}
+                }
+            } else if let Some(new_p) = local_new {
+                out.push((new_p, GitFileKind::Added, None));
+            }
+            continue;
+        }
+
+        let raw_path = if i < tokens.len() {
             let p = tokens[i];
             i += 1;
             p
@@ -1137,11 +1262,10 @@ fn parse_name_status_z(stdout: &str, repo_prefix: &str) -> Vec<(String, GitFileK
         let kind = match code {
             'A' => GitFileKind::Added,
             'D' => GitFileKind::Deleted,
-            'R' => GitFileKind::Renamed,
             'U' => GitFileKind::Conflicted,
             _ => GitFileKind::Modified,
         };
-        out.push((local, kind));
+        out.push((local, kind, None));
     }
     out
 }
@@ -1310,7 +1434,7 @@ pub(crate) fn read_git_blob_text_for_symbol_check(
         }
         None => format!(":{}", repo_path),
     };
-    let mut cmd = make_git_cmd(root);
+    let mut cmd = make_git_readonly_cmd(root);
     cmd.args(["show", &spec]);
     let out = run_git_bounded(cmd, GIT_CMD_TIMEOUT).ok()?;
     if !out.status.success() {
@@ -1343,6 +1467,13 @@ pub(crate) fn collect_git_audit_changes_detailed(
     staged_only: bool,
     commit_hash: Option<&str>,
 ) -> Result<GitAuditCollection, StoreError> {
+    if commit_hash.is_none() && !staged_only {
+        // Full working tree (staged + unstaged + untracked): reuse single workspace snapshot + context
+        // directly without running a duplicate `git rev-parse`.
+        let (snap, ctx_opt) = inspect_git_workspace_with_context(project);
+        return collect_git_audit_changes_with_snapshot(project, &snap, ctx_opt.as_ref());
+    }
+
     let root = Path::new(&project.root_path);
     let Some(ctx) = git_repo_context(root) else {
         return Ok(GitAuditCollection {
@@ -1354,7 +1485,7 @@ pub(crate) fn collect_git_audit_changes_detailed(
 
     if let Some(raw_hash) = commit_hash {
         let clean_hash = validate_commit_hash(raw_hash)?;
-        let mut ns_cmd = make_git_cmd(root);
+        let mut ns_cmd = make_git_readonly_cmd(root);
         ns_cmd.args([
             "-c",
             "core.quotepath=false",
@@ -1377,13 +1508,14 @@ pub(crate) fn collect_git_audit_changes_detailed(
         let file_kinds =
             parse_name_status_z(&String::from_utf8_lossy(&ns_out.stdout), &ctx.prefix);
 
-        let mut diff_cmd = make_git_cmd(root);
+        let mut diff_cmd = make_git_readonly_cmd(root);
         diff_cmd.args([
             "-c",
             "core.quotepath=false",
             "show",
             "--format=",
             "--unified=0",
+            "--no-ext-diff",
             "--no-color",
             &clean_hash,
             "--",
@@ -1403,11 +1535,12 @@ pub(crate) fn collect_git_audit_changes_detailed(
 
         let changes = file_kinds
             .into_iter()
-            .map(|(path, kind)| {
+            .map(|(path, kind, old_path)| {
                 let (added_lines, deleted_line_count) =
                     diff_map.remove(&path).unwrap_or_default();
                 GitAuditFileChange {
                     path,
+                    old_path,
                     kind,
                     added_lines,
                     deleted_line_count,
@@ -1422,7 +1555,7 @@ pub(crate) fn collect_git_audit_changes_detailed(
     }
 
     if staged_only {
-        let mut ns_cmd = make_git_cmd(root);
+        let mut ns_cmd = make_git_readonly_cmd(root);
         ns_cmd.args([
             "-c",
             "core.quotepath=false",
@@ -1440,13 +1573,14 @@ pub(crate) fn collect_git_audit_changes_detailed(
             Vec::new()
         };
 
-        let mut diff_cmd = make_git_cmd(root);
+        let mut diff_cmd = make_git_readonly_cmd(root);
         diff_cmd.args([
             "-c",
             "core.quotepath=false",
             "diff",
             "--cached",
             "--unified=0",
+            "--no-ext-diff",
             "--no-color",
             "--",
             ".",
@@ -1465,11 +1599,12 @@ pub(crate) fn collect_git_audit_changes_detailed(
 
         let changes = file_kinds
             .into_iter()
-            .map(|(path, kind)| {
+            .map(|(path, kind, old_path)| {
                 let (added_lines, deleted_line_count) =
                     diff_map.remove(&path).unwrap_or_default();
                 GitAuditFileChange {
                     path,
+                    old_path,
                     kind,
                     added_lines,
                     deleted_line_count,
@@ -1483,8 +1618,17 @@ pub(crate) fn collect_git_audit_changes_detailed(
         });
     }
 
-    // Full working tree (staged + unstaged + untracked)
-    let snap = inspect_git_workspace(project);
+    unreachable!("full workspace branch handled before git_repo_context")
+}
+
+/// Collect workspace Git audit changes by reusing an already-captured `GitWorkspaceSnapshot` and
+/// optional `GitRepoContext`, running at most **1** `git diff --unified=0` subprocess (0 when clean
+/// or when all dirty entries are untracked). Cuts `git(status)` from 8 -> 4 git invocations.
+pub(crate) fn collect_git_audit_changes_with_snapshot(
+    project: &Project,
+    snap: &GitWorkspaceSnapshot,
+    ctx: Option<&GitRepoContext>,
+) -> Result<GitAuditCollection, StoreError> {
     if !snap.is_git_repo || snap.files.is_empty() {
         return Ok(GitAuditCollection {
             is_git_repo: snap.is_git_repo,
@@ -1493,19 +1637,52 @@ pub(crate) fn collect_git_audit_changes_detailed(
         });
     }
 
-    let has_head = snap.head_short.is_some();
-    let mut diff_cmd = make_git_cmd(root);
-    diff_cmd.args(["-c", "core.quotepath=false", "diff", "--unified=0", "--no-color"]);
-    if has_head {
-        diff_cmd.arg("HEAD");
-    } else {
-        diff_cmd.arg("--cached");
-    }
-    diff_cmd.args(["--", "."]);
-    let diff_out = run_git_bounded(diff_cmd, GIT_CMD_TIMEOUT).map_err(StoreError::RuleViolation)?;
-    let mut diff_truncated = diff_out.stdout_truncated;
-    let mut diff_map = if diff_out.status.success() {
-        parse_unified_diff_changes(&String::from_utf8_lossy(&diff_out.stdout), &ctx.prefix)
+    let root = Path::new(&project.root_path);
+    let owned_ctx;
+    let ctx = match ctx {
+        Some(c) => c,
+        None => match git_repo_context(root) {
+            Some(c) => {
+                owned_ctx = c;
+                &owned_ctx
+            }
+            None => {
+                return Ok(GitAuditCollection {
+                    is_git_repo: false,
+                    changes: Vec::new(),
+                    diff_truncated: false,
+                });
+            }
+        },
+    };
+
+    let has_tracked_changes = snap.files.iter().any(|f| f.kind != GitFileKind::Untracked);
+    let mut diff_truncated = false;
+    let mut diff_map = if has_tracked_changes {
+        let has_head = snap.head_short.is_some();
+        let mut diff_cmd = make_git_readonly_cmd(root);
+        diff_cmd.args([
+            "-c",
+            "core.quotepath=false",
+            "diff",
+            "--unified=0",
+            "--no-ext-diff",
+            "--no-color",
+        ]);
+        if has_head {
+            diff_cmd.arg("HEAD");
+        } else {
+            diff_cmd.arg("--cached");
+        }
+        diff_cmd.args(["--", "."]);
+        let diff_out =
+            run_git_bounded(diff_cmd, GIT_CMD_TIMEOUT).map_err(StoreError::RuleViolation)?;
+        diff_truncated = diff_out.stdout_truncated;
+        if diff_out.status.success() {
+            parse_unified_diff_changes(&String::from_utf8_lossy(&diff_out.stdout), &ctx.prefix)
+        } else {
+            HashMap::new()
+        }
     } else {
         HashMap::new()
     };
@@ -1515,7 +1692,7 @@ pub(crate) fn collect_git_audit_changes_detailed(
 
     let changes = snap
         .files
-        .into_iter()
+        .iter()
         .map(|f| {
             let (added_lines, deleted_line_count) = if f.kind == GitFileKind::Untracked {
                 if untracked_files_read >= MAX_UNTRACKED_AUDIT_FILES
@@ -1537,8 +1714,9 @@ pub(crate) fn collect_git_audit_changes_detailed(
                 diff_map.remove(&f.path).unwrap_or_default()
             };
             GitAuditFileChange {
-                path: f.path,
-                kind: f.kind,
+                path: f.path.clone(),
+                old_path: f.old_path.clone(),
+                kind: f.kind.clone(),
                 added_lines,
                 deleted_line_count,
             }
@@ -1552,6 +1730,100 @@ pub(crate) fn collect_git_audit_changes_detailed(
     })
 }
 
+/// Compact commit record collected by a single read-only `git log` pass for the AI Context Graph.
+#[derive(Debug, Clone)]
+pub struct NeuralGitCommit {
+    pub hash: String,
+    pub timestamp: i64,
+    pub subject: String,
+    pub files: Vec<String>,
+}
+
+/// Collect up to `max_commits` recent non-merge commits with timestamps, subjects, and changed
+/// file lists in a **single** controlled `git log --no-merges --name-only -z` invocation.
+/// Strictly routes through `make_git_readonly_cmd` + `run_git_bounded` (zero shell, UTF-8 safe).
+/// Returns `(is_git_repo, commits)` where non-Git repos or unborn HEAD degrade cleanly.
+pub fn collect_neural_git_history(
+    root: &Path,
+    max_commits: usize,
+) -> (bool, Vec<NeuralGitCommit>) {
+    let Some(ctx) = git_repo_context(root) else {
+        return (false, Vec::new());
+    };
+    let capped = max_commits.clamp(1, 500);
+    let mut cmd = make_git_readonly_cmd(root);
+    let max_arg = format!("-n{}", capped);
+    cmd.args([
+        "-c",
+        "core.quotepath=false",
+        "log",
+        &max_arg,
+        "--no-merges",
+        "--name-only",
+        "-z",
+        "--format=%x1e%H%x1f%ct%x1f%s%x1f",
+        "--",
+        ".",
+    ]);
+    let Ok(out) = run_git_bounded(cmd, GIT_CMD_TIMEOUT) else {
+        return (true, Vec::new());
+    };
+    if !out.status.success() {
+        return (true, Vec::new());
+    }
+    let raw = String::from_utf8_lossy(&out.stdout);
+    let mut commits = parse_neural_git_log_z(&raw, &ctx.prefix);
+    // Drop the trailing partially-written commit when stdout hit the 4 MiB safety cap so a
+    // truncated mega-commit can never masquerade as a 1..=12 focused commit.
+    if out.stdout_truncated && !commits.is_empty() {
+        commits.pop();
+    }
+    (true, commits)
+}
+
+pub(crate) fn parse_neural_git_log_z(raw: &str, repo_prefix: &str) -> Vec<NeuralGitCommit> {
+    let mut commits = Vec::new();
+    for rec in raw.split('\x1e') {
+        if rec.is_empty() {
+            continue;
+        }
+        let mut parts = rec.splitn(4, '\x1f');
+        let Some(hash_raw) = parts.next() else {
+            continue;
+        };
+        let hash = hash_raw.trim().to_ascii_lowercase();
+        if hash.len() < 7 {
+            continue;
+        }
+        let Some(ts_raw) = parts.next() else {
+            continue;
+        };
+        let timestamp = ts_raw.trim().parse::<i64>().unwrap_or(0);
+        let subject = parts.next().unwrap_or("").trim().to_string();
+        let files_tail = parts.next().unwrap_or("");
+
+        let mut files = Vec::new();
+        for tok in files_tail.split('\0') {
+            let trimmed = tok.trim_matches(|c| c == '\r' || c == '\n');
+            if trimmed.is_empty() {
+                continue;
+            }
+            if let Some(local) = strip_repo_prefix(trimmed, repo_prefix) {
+                if !files.contains(&local) {
+                    files.push(local);
+                }
+            }
+        }
+        commits.push(NeuralGitCommit {
+            hash,
+            timestamp,
+            subject,
+            files,
+        });
+    }
+    commits
+}
+
 /// Collect bounded Git commit churn frequency (number of recent non-merge commits touching each file)
 /// scoped to `project_root`. Strictly routes through `make_git_cmd` + `run_git_bounded` (`-z`, no shell).
 /// Returns `(is_git_repo, file_rel_path -> commit_count)`. Non-Git repos or unborn HEAD degrade cleanly.
@@ -1563,7 +1835,7 @@ pub fn collect_git_file_churn(root: &Path, max_commits: usize) -> (bool, HashMap
     if !has_valid_head(root) {
         return (true, HashMap::new());
     }
-    let mut cmd = make_git_cmd(root);
+    let mut cmd = make_git_readonly_cmd(root);
     let max_arg = format!("-n{}", capped);
     cmd.args([
         "-c",

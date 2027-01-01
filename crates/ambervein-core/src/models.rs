@@ -391,7 +391,6 @@ pub struct TodoGitBrief {
     pub branch: Option<String>,
     pub head_short: Option<String>,
     pub dirty_files: Vec<String>,
-    pub locked_violations: Vec<String>,
 }
 
 fn is_zero_usize(v: &usize) -> bool {
@@ -443,18 +442,6 @@ impl GuardrailRetireKind {
     }
 }
 
-/// Non-destructive semantic retirement proposal attached during refactoring (especially for `human_locked` rules).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct GuardrailRetireProposal {
-    pub kind: GuardrailRetireKind,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub target_path: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub replaced_by: Option<String>,
-    pub reason: String,
-    pub proposed_at: String,
-}
-
 /// Lightweight archived change entry recorded when a guardrail is migrated or removed.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct GuardrailChangeEntry {
@@ -498,9 +485,6 @@ pub struct ArchGuardrail {
     /// Optional IDs of old guardrails superseded by this guardrail during refactoring
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub supersedes: Vec<String>,
-    /// Optional non-destructive semantic retirement proposal attached when core semantics are refactored
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub retire_proposal: Option<GuardrailRetireProposal>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -524,13 +508,13 @@ pub struct GuardrailsEvaluation {
     pub matched_count: usize,
     pub stale_count: usize,
     #[serde(default)]
-    pub retire_pending_count: usize,
-    #[serde(default)]
     pub expired_count: usize,
+    #[serde(default)]
+    pub pending_proposal_count: usize,
     pub soft_limit: usize,
     pub over_soft_limit: bool,
     pub card_markdown: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub items: Vec<GuardrailStatusView>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changelog: Vec<GuardrailChangeEntry>,
@@ -744,11 +728,22 @@ pub struct CausalVein {
     /// Controls whether this vein compiles into the L1 global IDE hot index (default true).
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub pin_to_ide_rules: bool,
-    /// Human lock preventing AI overwrite or deletion.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub human_locked: bool,
     pub created_at: String,
     pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct VeinSemanticDriftItem {
+    pub path: String,
+    pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor_commit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jaccard_bp: Option<u16>,
+    #[serde(default)]
+    pub prod_lines_before: u32,
+    #[serde(default)]
+    pub prod_lines_after: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -760,6 +755,18 @@ pub struct CausalVeinStatusView {
     pub stale_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stale_symbols: Vec<String>,
+    /// Amber BACE-Lite semantic drift items (`[DRIFT?]`); strictly orthogonal to physical `[STALE]`
+    /// and NEVER injected into static `.mdc`/`CLAUDE.md` IDE rules.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drift_items: Vec<VeinSemanticDriftItem>,
+    /// Code file nodes in this vein verified by path existence only (no bound `#symbol` anchor).
+    /// Always serialized as a JSON array (anti-fake-green honest gray badge).
+    #[serde(default)]
+    pub path_only_paths: Vec<String>,
+    #[serde(default)]
+    pub verified_symbol_count: usize,
+    #[serde(default)]
+    pub path_only_node_count: usize,
     pub total_nodes: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub covered_paths: Vec<String>,
@@ -773,7 +780,7 @@ pub struct CausalVeinsEvaluation {
     pub project_name: String,
     pub total_count: usize,
     pub stale_count: usize,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub items: Vec<CausalVeinStatusView>,
 }
 
@@ -788,6 +795,7 @@ pub struct CausalVeinMatchItem {
     pub exact_match: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub matched_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub card_markdown: String,
 }
 
@@ -1043,6 +1051,14 @@ pub struct LinkReviewHint {
     pub reason: String,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum HygieneSeverity {
+    #[default]
+    Issue,
+    Advisory,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]
 pub enum HygieneCategory {
@@ -1055,7 +1071,6 @@ pub enum HygieneCategory {
     OrphanParentOverride,
     OrphanHiddenNode,
     OrphanNodeRole,
-    OrphanLockedNode,
     BrokenLogicLink,
     NoisyLogicLink,
     StaleGuardrail,
@@ -1063,11 +1078,16 @@ pub enum HygieneCategory {
     StaleTodoPath,
     StaleTodoRelatedDoc,
     OrphanPlanReview,
+    TokenBudgetExceeded,
+    BloatedHotFile,
+    SymbolDriftAdvisory,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct HygieneIssue {
     pub category: HygieneCategory,
+    #[serde(default)]
+    pub severity: HygieneSeverity,
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
@@ -1077,9 +1097,45 @@ pub struct HygieneIssue {
     pub recommended_action: Option<LinkReviewRecommendation>,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DoctorFactKind {
+    PhysicalStale,
+    ChannelMissingL2,
+    UncoveredCoreHub,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DoctorFactItem {
+    pub kind: DoctorFactKind,
+    pub count: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sample_paths: Vec<String>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TokenBudgetCheck {
+    pub id: String,
+    pub actual_tokens: usize,
+    pub budget_tokens: usize,
+    pub exceeded: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DoctorTokenBudgetReport {
+    pub total_budget: usize,
+    pub vein_budget: usize,
+    pub link_budget: usize,
+    pub exceeded_count: usize,
+    pub checks: Vec<TokenBudgetCheck>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 pub struct HygieneSummary {
     pub total_issues: usize,
+    #[serde(default, skip_serializing_if = "is_zero_usize")]
+    pub total_advisories: usize,
     pub orphan_metadata_count: usize,
     pub broken_link_count: usize,
     #[serde(default, skip_serializing_if = "is_zero_usize")]
@@ -1100,6 +1156,14 @@ pub struct ProjectHygieneReport {
     pub summary: HygieneSummary,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub issues: Vec<HygieneIssue>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub advisories: Vec<HygieneIssue>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub doctor_facts: Vec<DoctorFactItem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token_budget: Option<DoctorTokenBudgetReport>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub doc_l0_facts: Vec<DocL0Fact>,
     pub checked_at: String,
 }
 
@@ -1109,8 +1173,6 @@ pub struct HygienePurgeResult {
     pub purged_count: usize,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub purged_by_field: std::collections::BTreeMap<String, usize>,
-    #[serde(default, skip_serializing_if = "is_zero_usize")]
-    pub skipped_locked_count: usize,
     pub remaining_issues: usize,
 }
 
@@ -1188,6 +1250,8 @@ pub struct GuardrailAuditFinding {
     pub guardrail_title: String,
     pub file_path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renamed_to: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_number: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub matched_pattern: Option<String>,
@@ -1250,6 +1314,39 @@ pub enum DocDriftSource {
     ProximityDoc,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum DocTruthTier {
+    Normative,
+    Descriptive,
+    Progress,
+    ArchiveOrHistorical,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DocSectionCoord {
+    pub doc_path: String,
+    pub heading: String,
+    pub line_range: [usize; 2],
+    pub truth_tier: DocTruthTier,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum DocL0FactKind {
+    BrokenPathRef,
+    AllDoneTodoRef,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DocL0Fact {
+    pub kind: DocL0FactKind,
+    pub section: DocSectionCoord,
+    pub line: usize,
+    pub target: String,
+    pub detail: String,
+}
+
 /// Non-blocking reverse documentation drift advisory triggered when downstream code undergoes
 /// structural changes while a linked documentation/planning node was not updated alongside it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -1285,6 +1382,24 @@ pub struct DocDriftAdvisory {
     pub explicit_watch: bool,
     /// Actionable human/AI reminder (strictly advisory; never silently rewrites specs)
     pub message: String,
+    /// Minimal section coordinates `{doc_path, heading, line_range, truth_tier}` for targeted review
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub section_coords: Vec<DocSectionCoord>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum UnmappedVeinReason {
+    NewCoreModule,
+    HighChurnProdFile,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UnmappedVeinCandidate {
+    pub path: String,
+    pub reason: UnmappedVeinReason,
+    pub file_count: usize,
+    pub changed_lines: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1302,18 +1417,206 @@ pub struct GuardrailAuditReport {
     /// Non-blocking reverse doc-drift advisories from `node_links` (never affects `summary.passed`)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub doc_drift_advisories: Vec<DocDriftAdvisory>,
+    /// L0 deterministic documentation facts (broken path refs & all-done `todo-*` citations)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub doc_l0_facts: Vec<DocL0Fact>,
+    /// Deterministic uncovered core modules / high-churn production files outside all CausalVeins
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unmapped_vein_candidates: Vec<UnmappedVeinCandidate>,
+    /// Compact passive closure advisory slot (`<= 2` items, `<= 150` canonical tokens, `passive: true`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advisory_slot: Option<crate::runtime_paths::AdvisorySlot>,
     /// True when Git diff output or untracked file scan hit safety byte/file caps (L2 scan may be partial).
     #[serde(default, skip_serializing_if = "is_false")]
     pub diff_truncated: bool,
     pub audited_at: String,
 }
 
-#[derive(Debug, Clone)]
-pub struct ProposeGuardrailRetireInput {
-    pub kind: GuardrailRetireKind,
-    pub target_path: Option<String>,
-    pub replaced_by: Option<String>,
-    pub reason: String,
+/// Single sample hit returned by read-only L2 pattern dry-run scanning.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GuardrailPatternDryRunMatch {
+    pub file_path: String,
+    pub line_number: usize,
+    pub line_snippet: String,
+}
+
+/// Per-pattern dry-run result including `Anchor Self-Verified ✓` check on the anchor file itself.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GuardrailPatternDryRunItem {
+    pub pattern: String,
+    pub anchor_self_verified: bool,
+    pub anchor_hit_count: usize,
+    pub scope_hit_count: usize,
+    pub scope_file_count: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sample_matches: Vec<GuardrailPatternDryRunMatch>,
+}
+
+/// Read-only dry-run report for validating candidate L2 `forbidden_patterns` before locking.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GuardrailPatternDryRunReport {
+    pub anchor_path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+    pub scanned_file_count: usize,
+    pub items: Vec<GuardrailPatternDryRunItem>,
+}
+
+/// Lifecycle status for an AI-proposed guardrail awaiting human review in the Focus Deck.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum GuardrailProposalStatus {
+    Pending,
+    Approved,
+    Rejected,
+}
+
+/// Candidate architectural guardrail queued in the sidecar `guardrail_inbox.json`
+/// (`grp-*` immutable ID). Agents can only propose; humans approve into `human_locked` or reject.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GuardrailProposal {
+    pub id: String,
+    pub status: GuardrailProposalStatus,
+    pub title: String,
+    pub why_it_matters: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub symbols: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+    pub when_to_use: String,
+    pub anti_pattern: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forbidden_patterns: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub supersedes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposed_by: Option<String>,
+    pub created_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decided_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved_guardrail_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision_note: Option<String>,
+}
+
+/// On-disk sidecar container (`guardrail_inbox.json`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GuardrailProposalsFile {
+    #[serde(default = "default_guardrail_inbox_version")]
+    pub version: u32,
+    #[serde(default)]
+    pub proposals: Vec<GuardrailProposal>,
+}
+
+impl Default for GuardrailProposalsFile {
+    fn default() -> Self {
+        Self {
+            version: default_guardrail_inbox_version(),
+            proposals: Vec::new(),
+        }
+    }
+}
+
+fn default_guardrail_inbox_version() -> u32 {
+    1
+}
+
+/// Atomic human-approved resolution action when a guardrail collision (L1 broken anchor/symbol) occurs.
+/// Intentionally exposes ZERO `allowed_paths` bypass or L2 pattern stripping.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum GuardrailCollisionAction {
+    UpdateAnchor,
+    DeleteGuardrail,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResolveGuardrailCollisionInput {
+    pub action: GuardrailCollisionAction,
+    #[serde(default)]
+    pub new_path: Option<String>,
+    #[serde(default)]
+    pub new_symbols: Option<Vec<String>>,
+    #[serde(default)]
+    pub new_title: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResolveGuardrailCollisionResult {
+    pub action: GuardrailCollisionAction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guardrail: Option<ArchGuardrail>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deleted_guardrail_id: Option<String>,
+}
+
+/// Ranked candidate replacement symbol for 1-click collision repair.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SuggestedGuardrailSymbol {
+    pub symbol: String,
+    pub from_diff: bool,
+}
+
+/// Read-only symbol suggestion response for a guardrail anchor path (including Git rename detection).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GuardrailSymbolSuggestions {
+    pub anchor_path: String,
+    pub effective_path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detected_renamed_path: Option<String>,
+    pub file_exists: bool,
+    #[serde(default)]
+    pub suggestions: Vec<SuggestedGuardrailSymbol>,
+}
+
+/// Single line inside a compact Focus Deck code preview window (~12 lines).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GuardrailCodeLine {
+    pub line_no: usize,
+    pub text: String,
+    pub highlighted: bool,
+}
+
+/// Compact ~12-line code window centered on an anchor file's first bound symbol.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GuardrailCodeWindow {
+    pub path: String,
+    pub file_exists: bool,
+    pub total_lines: usize,
+    pub anchor_line: usize,
+    #[serde(default)]
+    pub lines: Vec<GuardrailCodeLine>,
+}
+
+/// Read-only response returned by desktop/server `get_neural_slice` (AI X-Ray white-box view).
+/// Reuses `project_neural_slice` + SWR `wt`/`hist` caches so `slice.slice_hash` is byte-identical
+/// to CLI/MCP output.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NeuralSliceResponse {
+    pub slice: crate::neural::NeuralSliceIR,
+    pub has_wt_cache: bool,
+    pub has_hist_cache: bool,
+    pub hist_is_stale: bool,
+    #[serde(default)]
+    pub node_degrees: HashMap<String, usize>,
+}
+
+/// Batch CausalVein story matching for workspace dirty paths (used by AiChangeStoryBanner & AiHandoffBriefCard).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BatchVeinMatchResponse {
+    #[serde(default)]
+    pub matched_veins: Vec<CausalVeinMatchItem>,
+    #[serde(default)]
+    pub matched_paths_by_vein: HashMap<String, Vec<String>>,
+    #[serde(default)]
+    pub unmapped_paths: Vec<String>,
+    #[serde(default)]
+    pub node_degrees: HashMap<String, usize>,
+    pub hub_threshold: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1340,8 +1643,6 @@ pub struct TodoHandoffPackage {
     pub node_note: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub related_links: Vec<NodeLink>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub human_locked_nodes: Vec<String>,
     /// Full bound plan/review record automatically inlined when `todo.review_id` is set
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub linked_review: Option<ReviewRecord>,
@@ -1375,26 +1676,6 @@ pub struct TodoHandoffPackage {
 pub enum ChangeActor {
     Human,
     Agent,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum ChangeStatus {
-    PendingHuman,
-    PendingAgentAck,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum ChangeAction {
-    MoveNode,
-    AddNode,
-    DeleteNode,
-    DeleteLink,
-}
-
-fn default_change_action() -> ChangeAction {
-    ChangeAction::MoveNode
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -1508,22 +1789,6 @@ pub struct SubCanvas {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ChangeNotice {
-    pub id: String,
-    #[serde(default = "default_change_action")]
-    pub action: ChangeAction,
-    pub actor: ChangeActor,
-    pub node_path: String,
-    pub from_parent: String,
-    pub to_parent: String,
-    pub summary: String,
-    pub status: ChangeStatus,
-    #[serde(default)]
-    pub deleted_link: Option<NodeLink>,
-    pub created_at: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Project {
     pub id: String,
     pub name: String,
@@ -1550,12 +1815,6 @@ pub struct Project {
     /// Custom sibling ordering per logical parent: parent relative_path ("" = root) -> ordered child relative_paths
     #[serde(default)]
     pub node_orders: HashMap<String, Vec<String>>,
-    /// Nodes whose logical placement is locked by human drag (agents must respect)
-    #[serde(default)]
-    pub human_locked_nodes: Vec<String>,
-    /// Active pending change notices (auto-cleared once confirmed/reverted/acked)
-    #[serde(default)]
-    pub change_notices: Vec<ChangeNotice>,
     /// Non-destructive Chinese/friendly display aliases: relative_path -> display_name
     #[serde(default)]
     pub node_aliases: HashMap<String, String>,
@@ -1615,12 +1874,13 @@ pub struct ProjectSummary {
     pub todo_count: usize,
     pub todo_done_count: usize,
     pub review_count: usize,
-    pub pending_change_count: usize,
     pub playable_entry: Option<String>,
     pub git_branch: Option<String>,
     pub git_dirty_count: usize,
     #[serde(default)]
     pub git_sync_enabled: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub needs_cold_start: bool,
     pub updated_at: String,
 }
 
@@ -1630,11 +1890,12 @@ pub struct FileNode {
     pub name: String,
     #[serde(default)]
     pub display_name: Option<String>,
+    /// Ephemeral zero-token subtitle derived from header comment or primary export when unaliased.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_subtitle: Option<String>,
     pub relative_path: String,
     #[serde(default)]
     pub logical_parent: Option<String>,
-    #[serde(default)]
-    pub locked_by_human: bool,
     #[serde(default)]
     pub is_virtual: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1726,7 +1987,7 @@ pub struct ProjectTemplate {
     pub default_fields: Vec<(String, String)>,
 }
 
-pub const CURRENT_SCHEMA_VERSION: u32 = 2;
+pub const CURRENT_SCHEMA_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StoreData {

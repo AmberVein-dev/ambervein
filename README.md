@@ -1,12 +1,12 @@
-# AmberVein `v1.0.0`
+# AmberVein `v1.1.0`
 
-**English** | [简体中文](./README.cn.md) | [Cold-Start Guide](./COLD_START_GUIDE.md) | [Global Rules Template](./GLOBAL_COLLABORATION_RULES.md) | [Benchmarks (Full Report)](./BENCHMARKS.md) | [Changelog](./CHANGELOG.md)
+**English** | [简体中文](./README.cn.md) | [Cold-Start Guide](./COLD_START_GUIDE.md) | [Global Rules Template](./GLOBAL_COLLABORATION_RULES.md) | [MCP Cookbook](./MCP_INTEGRATION_COOKBOOK.md) | [Benchmarks (116 Clean Runs)](./BENCHMARKS.md) | [Security & Zero-Egress](./SECURITY.md) | [Changelog](./CHANGELOG.md)
 
 **Help Humans Understand What AI Just Did — Local-First Visual Review Cockpit & Deterministic Guardrail Workbench**
 
 Everyone is building tools to help AI read your code. Almost no one is building tools to help **humans understand what AI just changed** — and stop it from silently breaking your architecture.
 
-AI agents now edit 15 files in two minutes and pass unit tests, leaving humans staring at flat Git diffs with no view of cross-layer blast radius. Worse, agents routinely fall back on training habits and reinvent wheels — even when your repo already has a battle-tested edge-routing engine or shared wrapper, an agent will happily hand-roll raw SVG Bézier curves or raw API calls that pass every test while quietly duplicating core logic, as static `CLAUDE.md` / `.cursor/rules` files rot within days. **AmberVein** flips the workflow around human oversight: **humans inspect cross-layer causality, trace deterministic 1–2 hop blast radius, lock load-bearing invariants (`human_locked`), and roll back violations inside a free, 100% offline desktop cockpit — while AI agents navigate and self-audit through an open-source Rust core (`ambervein-core`) and CLI / 20-tool MCP pipeline (`ambervein-cli`).**
+AI agents now edit 15 files in two minutes and pass unit tests, leaving humans staring at flat Git diffs with no view of cross-layer blast radius. Worse, agents routinely fall back on training habits and reinvent wheels — even when your repo already has a battle-tested edge-routing engine or shared wrapper, an agent will happily hand-roll raw SVG Bézier curves or raw API calls that pass every test while quietly duplicating core logic, as static `CLAUDE.md` / `.cursor/rules` files rot within days. **AmberVein `v1.1.0`** flips the workflow around human oversight: **start on Day-0 with a `<15ms`, zero-config offline Agent Context Graph (static dependencies + Git co-change & 90-day rework history, measured ~18% net token savings with zero hand-written docs), inspect AI edits through three white-box desktop cockpit windows, lock load-bearing invariants with a single `human_locked` protection lock, and enforce deterministic L1/L2 diff blocking via an Apache-2.0 Rust core (`ambervein-core`) and ultra-slim 8-tool MCP / CLI (`ambervein-cli`, `9,540 B <= 10.5 KB`).**
 
 ![AmberVein 5-Act Cold-Start Evolution](./docs/assets/cold-start-evolution.gif)
 
@@ -16,21 +16,24 @@ AI agents now edit 15 files in two minutes and pass unit tests, leaving humans s
 
 ## See What AI Changed. Catch What It Broke. Keep Control.
 
-### 1. Trace Cross-Layer Causality & Blast Radius at a Glance
-Instead of dumping thousands of unreadable AST nodes, **Declarative Causal Veins (`CausalVein`)** capture 4–8 human-readable architectural backbones across `flow`, `data`, and `deps` perspectives (with **5 structural layouts**: rightward logic, bilateral center, vertical, horizontal, and fishbone) — bridging cross-layer contracts that single-language ASTs miss. Toggle **Changes Only** to spotlight the exact spine touched by your current diff and highlight its **deterministic 1–2 hop downstream Impact Radius** in real time. Every node pins `path#symbol`, verified by Rust at zero LLM tokens so dead paths immediately flip to `[STALE]`.
+### 1. Three White-Box "Understand AI" Cockpit Windows + Feature Flows
+- **See what AI just changed (`AiChangeStoryBanner`)**: Translates your live diff into plain-language feature flows instead of 500 lines of flat diff, folding high-degree shared entrypoints honestly without false alarms.
+- **See what AI sees (`X` key · AI X-Ray)**: Press `X` on the Vein Map to reveal the exact 1–2 hop static imports, Git co-change contracts, and 90-day rework hotspots injected into your agent (`@AV-SLICE v1`, byte-identical `slice_hash` across CLI/MCP/Desktop), with 5-lens film switching (`auto | flow | data | deps | risk`) and one-click guardrail drafting.
+- **See whether the handoff is safe (`AiHandoffBriefCard`)**: Combines L1/L2 mechanical status, 1-second 3-tier collision resolution, and collapsible doc/coverage advisories right in the Commit/Archive view.
+- **Dual-Mode Feature Flows (`Overview` vs. `Engineering`)**: Default **Overview** mode distills 3–6 end-to-end user feature backbones into 4–6 plain-language steps across 5 structural layouts (`logic`, `bilateral`, `vertical_axis`, `horizontal_axis`, `fishbone`), folding helper files cleanly; switch to **Engineering** mode anytime for full `path#symbol` verification rates and zero-token BACE-Lite `[DRIFT?]` signals.
 
 ![AmberVein Causal Vein Map and 2-Hop Impact Spotlight](./docs/assets/vein-map-spotlight-en.png)
 
 ### 2. Don't Trust AI Placebo Summaries — Catch Violations Deterministically in Rust
-Asking an LLM to review its own diff produces polite placebo reports. AmberVein runs an **anti-placebo dual-layer model**: humans lock 5–12 load-bearing invariants as `human_locked`, and Rust enforces a **4-Level Git Diff Audit** in milliseconds (workspace, `--staged`, and `--commit`, zero LLM tokens):
-- **L1 (Critical, blocking)**: deleted locked anchor or vanished bound symbol.
-- **L2 (High, blocking)**: added `+` diff lines hitting literal or `re:<regex>` forbidden patterns, shown inline with a plain-language failure explanation and **one-click single-hunk rollback**.
-- **L3 / L4 (Advisory, non-blocking)**: anchor file touched or cross-scope drift outside active todos (with `HEAD`/fingerprint-bound human acknowledgement), plus a multi-source anti-spam **Doc-Drift Radar**.
+Asking an LLM to review its own diff produces polite placebo reports. AmberVein runs an **anti-placebo dual-layer model**: humans lock 5–12 load-bearing invariants as `human_locked` (the **single human lock** across AmberVein — unprotected modules stay free exploration zones where AI refactors boldly without legacy patches), and Rust enforces a **4-Level Git Diff Audit** in milliseconds (workspace, `--staged`, and `--commit`, zero LLM tokens):
+- **L1 (Critical, blocking)**: deleted locked anchor or vanished bound symbol (verified with comment/string-stripped `source_lex.rs`, closing Git rename and comment-ghost bypasses).
+- **L2 (High, blocking)**: added `+` diff lines (including adjacent 2-line wraps) hitting literal or `re:<regex>` forbidden patterns, shown inline with a plain-language failure explanation, **one-click single-hunk rollback**, or 1-second 3-tier collision resolution.
+- **L3 / L4 (Advisory, non-blocking)**: anchor file touched or cross-scope drift outside active todos (with `HEAD+diff` fingerprint-bound local acknowledgement), plus zero-token **Doc-Drift** and uncovered-module reminders.
 
 ![AmberVein Guardrail L2 Mechanical Diff Blocker](./docs/assets/guardrail-audit-l2-en.png)
 
 ### 3. Human Sovereignty First — Preview-Before-Write Sync to Every AI IDE
-AI agents can draft veins, run `discover` to rank candidate anchors, or file non-destructive `retire` proposals — **they can never lock, edit, delete, or unlock a `human_locked` guardrail or vein**. Once you approve rules in the cockpit, **Compile-to-IDE** compiles only fresh locked guardrails and a compact L1 vein index into Cursor `.mdc` (with per-vein `globs`), `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, or `.agents/rules/ambervein-guardrails.md` inside managed blocks — always showing a full read-only Diff preview first and defaulting to `.git/info/exclude` so your team repo stays clean. Pair it with the Kanban **AI Claim Center** (atomic CAS task claiming + occupied-path collision avoidance) and a read-only **Vein Map Time Machine**.
+AI agents can draft veins, run `discover` to rank candidate anchors, or queue replacement drafts into the **Guardrail Focus Deck** (`guardrail(action="propose", supersedes=[...])`) — **they can never lock, edit, delete, or unlock a `human_locked` Architecture Guardrail** (enforced by compile-time `HumanApprovalSeal` and `ChangeActor::Agent`). Once you approve rules in the cockpit, **Compile-to-IDE** compiles only fresh locked guardrails and a compact L1 vein index into Cursor `.mdc` (with per-vein `globs`), `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, or `.agents/rules/ambervein-guardrails.md` inside managed blocks — always showing a full read-only Diff preview first and defaulting to `.git/info/exclude` so your team repo stays clean. Pair it with the Kanban **AI Claim Center** (atomic CAS task claiming + `occupied_paths` collision filter) and a read-only **Vein Map Time Machine**.
 
 ![AmberVein Human Sovereignty and Preview-Before-Write IDE Sync](./docs/assets/guardrails-ide-sync-en.png)
 
@@ -38,54 +41,61 @@ AI agents can draft veins, run `discover` to rank candidate anchors, or file non
 
 ## Positioning: Built for Human Oversight, Not Another Code Search Index
 
-| Dimension | Automated Code Indexing / AST Graph Tools | AmberVein |
+| Dimension | Automated Code Indexing / AST Graph Tools | AmberVein (`v1.1.0`) |
 | :--- | :--- | :--- |
-| **Primary Audience** | **AI reading code** — auto-indexes full-repo symbols for agent lookup | **Humans understanding & governing AI** — visual blast-radius review + mechanical edit guardrails |
-| **Granularity** | Full-repo function/call graphs (often thousands of nodes; blind to cross-language IPC/storage contracts) | 4–8 human-readable cross-layer spines + 5–12 `human_locked` load-bearing invariants |
-| **After AI Edits Code** | Read-only retrieval; graph goes stale until re-indexed | Zero-token Rust `[STALE]` rot check, L1–L4 Diff blocking, single-hunk rollback, and doc-drift radar |
+| **Primary Audience** | **AI reading code** — auto-indexes full-repo symbols for agent lookup | **Humans understanding & governing AI** — Day-0 context entry + white-box cockpit + mechanical edit guardrails |
+| **Day-0 vs. Curated Layer** | Full-repo function/call graphs (thousands of nodes; blind to cross-language IPC/storage contracts) | `<15ms` zero-config Day-0 static + Git co-change graph (no Tree-sitter/graph DB/local LLM) leading into 3–6 human feature veins + 5–12 `human_locked` invariants |
+| **After AI Edits Code** | Read-only retrieval; graph goes stale until re-indexed | Zero-token Rust `[STALE]` & `[DRIFT?]` checks, L1–L4 Diff blocking, single-hunk rollback, and doc-drift radar |
 
-AmberVein deliberately skips heavy full-repo AST call graphs and **does not replace code search or symbol indexing tools** — they help AI read faster, while AmberVein helps humans verify what AI changed and stop architectural drift. The two layers are naturally complementary.
+AmberVein deliberately skips heavy full-repo AST call graphs, graph databases, and embedded local LLMs, and **does not replace code search or symbol indexing tools** — they help AI read faster, while AmberVein turns classic static dependencies + Git behavioral mining into a `<15ms`, zero-config, Agent-Native zero-friction entry point leading into human guardrails and a white-box review cockpit.
 
 ---
 
 ## Four Zero-Egress Security & Trust Commitments
 
-1. **Fully Open & Auditable Core + MCP**: The core engine (`crates/ambervein-core`), CLI & 20-tool MCP server (`crates/ambervein-cli`), and `.ambervein/` data format are licensed under **Apache-2.0** with zero network dependencies and zero `std::net` usage (enforced in CI).
-2. **100% Local Offline Desktop by Default (Zero Telemetry, No Login)**: Strict Tauri CSP with zero public outbound domains; the desktop app **never initiates external network requests on startup**. Update checks are strictly manual and degrade silently when offline or unconfigured.
-3. **Plaintext Data, Zero Lock-In**: Project metadata is stored in local `ambervein_store.json`, or optionally synced as deterministic `BTreeMap`-sorted Git-friendly JSON under `.ambervein/`. Managed repositories are scanned read-only by default — AmberVein never mutates your source files behind your back.
+See the verbatim Desktop CSP, capability surface, and verification commands in **[SECURITY.md](./SECURITY.md)**.
+
+1. **Fully Open & Auditable Core + MCP**: The core engine (`crates/ambervein-core`), CLI & 8-tool MCP server (`crates/ambervein-cli`), and `.ambervein/` Schema v3 data format are licensed under **Apache-2.0** with zero network dependencies and zero `std::net` usage (enforced in CI).
+2. **100% Local Offline Desktop by Default (Zero Telemetry, No Login)**: Strict local-only Tauri CSP with zero public outbound domains; the desktop app **never initiates external network requests on startup**. Update checks are strictly manual (`updater.endpoints: []`) and degrade silently when offline or unconfigured.
+3. **Plaintext Data, Zero Lock-In & OS Cache Isolation**: Project metadata lives in local `ambervein_store.json` (Schema v3) or optional deterministic `BTreeMap`-sorted `.ambervein/` JSON; derived Day-0 context caches live strictly in OS `runtime_cache_dir()` and never pollute managed repositories.
 4. **Preview-Before-Write IDE Rules & Hooks**: Compile-to-IDE rule syncing is off by default and provides a full read-only preview before writing; updates touch only managed blocks while preserving hand-written user rules, with one-click zero-residue uninstall.
 
 ---
 
-## Bonus Measured Payoff: Benchmarks (4 Repos · 3 Languages · 44 Clean A/B Runs + 3 Cold Starts)
+## Measured Payoff: Benchmarks (4 Repos · 3 Languages · 116 Clean Runs + 3 Cold Starts)
 
-AmberVein's primary job is **human comprehension and deterministic L1/L2 architecture governance**. As a measured secondary payoff, once humans lock clear cross-layer maps, agents spend far less time blindly grepping across repositories.
+AmberVein's primary job is **human comprehension and deterministic L1/L2 architecture governance**. As a measured bonus payoff, both its **zero-cold-start Day-0 engine** and curated L1/L2 maps significantly cut blind exploration turns and tokens.
 
-Across our in-house Rust + Tauri + React codebase (`AmberVein`) and 3 third-party OSS repositories (`honojs/hono` TS, `encode/httpx` Python, `sharkdp/fd` Rust), spanning **Gemini Neon (High / Medium)** and **Flash (`Hydrogen High`)**, we ran **44 physically isolated, zero-contamination A/B runs** plus **3 full 4-step cold-start sessions** (**44/44** passed builds, unit tests, 4-level guardrail audits, and agent-unseen Golden Blind Tests; **22/22** Control transcripts audited clean with 0% leakage; all Phase 2 OSS prompts, compiled cards, and Golden Blind Tests are published in [`benchmarks/phase2_oss/`](./benchmarks/phase2_oss/README.md)):
+Across `AmberVein` (Rust + Tauri + React) and 3 third-party OSS repos (`honojs/hono` TS, `encode/httpx` Python, `sharkdp/fd` Rust), we ran **116 physically isolated, zero-contamination runs** (**72 v1.1.0 `n=2` tri-arm runs** pitting **Bare Agent** vs. **Expert 0%-Rot Static `AGENTS.md` + grep** vs. **AmberVein v1.1**, plus **44 v1.0 A/B runs** and **3 full 4-step cold starts**). Every clean run passed **116/116 Golden Blind Tests (100%)** with **0 Control transcript leaks**:
 
-| Phase & Scope | Repositories | Model Tier | LLM Turns | Fresh Tokens (Mean / Med) | Total Tokens (Mean / Med) | Wall Time |
-| :--- | :--- | :--- | :---: | :---: | :---: | :---: |
-| **Phase 1 (20 clean runs)** | `AmberVein` (Rust + Tauri + React) | **Gemini Neon (High)** | **-27.2%** | **-8.7%** / **-48.0%** | **-28.1%** / **-48.2%** | **-14.9%** |
-| **Phase 1 (20 clean runs)** | `AmberVein` (Rust + Tauri + React) | **Flash** (`Hydrogen High`) | **-28.3%** | **-31.1%** / **-9.6%** | **-50.4%** / **-27.1%** | **-31.3%** |
-| **Phase 2 (16 black-box)** | `encode/httpx` (Py) + `sharkdp/fd` (Rust) | **Gemini Neon (Medium)** | **-27.5%** | **-12.5%** / **-12.1%** | **-19.3%** / **-22.4%** | **-17.2%** |
-| **Phase 2 (16 black-box)** | `encode/httpx` (Py) + `sharkdp/fd` (Rust) | **Flash** (`Hydrogen High`) | **-21.3%** | **-11.0%** / **-18.2%** | **-20.4%** / **-34.2%** | **-3.2%** (`fd`: -21.2%) |
-| **Phase 2 (All 24 runs)** | `hono` (TS) + `httpx` (Py) + `fd` (Rust) | **Neon-Med / Flash** | **-21.7% / -15.4%** | **-8.8% / -5.0%** | **-16.5% / -13.0%** (Med -26.4% / -22.7%) | **-12.9% / -1.5%** |
+| Phase & Scope | Repositories & Mode | Model Tier | Total Tokens vs. Bare (Mean / Med) | vs. Expert Static `AGENTS.md` | Statistical Gate / Notes |
+| :--- | :--- | :--- | :---: | :---: | :--- |
+| **Phase 3 · v1.1 Black-Box (66 runs, `n=2`)** | `AmberVein` (Full v1.1) + `fd` / `httpx` (**Pure Day-0**) | **Neon-High + Flash** | **-16.3%** / **-14.3%** (`[-24.1%, -6.1%]`) | **-3.1%** / **-2.4%** | **18/22 wins** (`p = 0.0022`) |
+| **Phase 3 · Pure Day-0 OSS (48 runs, `n=2`)** | `fd` (Rust) + `httpx` (Py), **0 rules / 0 veins / 0 docs** | **Neon-High + Flash** | **-17.9%** / **-16.8%** (`[-27.4%, -4.0%]`) | **-1.5%** / +3.3% | **14/16 wins** (`p = 0.0021`); `httpx` **8/8 (-27.5%)** |
+| **Phase 3 · Flagship Neon (42 runs, `n=2`)** | `AmberVein` + `fd` + `httpx` (black-box) | **Gemini Neon (High)** | **-18.0%** / **-21.4%** (`[-24.6%, -10.6%]`) | **-9.4%** **`[-16.3%, -2.7%]`** | **Statistically beats Expert `AGENTS.md`**; turns **-12.4%** |
+| **Phase 3 · Pure Day-0 Neon (24 runs, `n=2`)** | `fd` (Rust) + `httpx` (Py), **Pure Day-0** | **Gemini Neon (High)** | **-23.3%** / **-22.1%** (`[-29.3%, -15.5%]`) | **-13.5%** **`[-22.8%, -4.6%]`** | **8/8 wins vs. Bare** (`p = 0.0039`) |
+| **Phase 1–2 · v1.0 Curated (44 runs)** | `AmberVein`, `hono`, `httpx`, `fd` | **Neon (High/Med) & Flash** | **-16.5% to -50.4%** | — | **~27% fewer turns**; core cold-start breaks even in **~1–2.5 tasks** |
 
-- **Cross-Tier Matchup**: At 100% Golden Blind parity in Phase 1, lightweight **Flash + AmberVein** outperformed bare **Neon-High** on Total Tokens (**-13.9% mean / -29.3% median**), Fresh Tokens (**-16.0% mean / -34.8% median**), and Wall Time (**-32.6%**).
-- **Cold-Start Cost & Break-Even**: Cold-starting an unseen TS/Python/Rust repo averaged **~2.4 min / 87.8k Fresh / 579.8k Total Tokens** for the core AI engine (`Phase A1`, **0 STALE / 0 false positives**; **826.2k** for the full 4-step SOP with human visual canvas polish), breaking even in **~2.5 tasks on Neon-Med** and **~1 task (0.9) on Flash** on pure black-box workloads.
-- **Conservative Lower Bound**: To prevent hook leakage into concurrent Control runs, IDE lifecycle hooks were intentionally disabled — Treatment agents spent 1–3 explicit CLI tool turns per run (`ambervein-cli`), all counted in the numbers above. Production IDE hook deployments run out-of-band without extra tool turns.
-- Full 44-run raw tables, negative controls (`T4` micro-edit & path-hinted `hono T1` overhead), variance notes, and all 6 pre-fix pilot/smoke runs are disclosed in **[BENCHMARKS.md](./BENCHMARKS.md)**.
+- **Offline 3-Repo Calibration (`324` files)**: `cos = 0.40` retains **2.3×–3.2×** more real co-change edges than `0.55` at CLI P95 `<= 1–2 ms`, **0 budget violations**, and **16/16 strict `0 B / 0 tok`** on negative-control `T4`.
+- **Full Transparency & Public Repro Kits**: Complete 116-run raw ledgers, honest limitations (including `AV_T4` static card prefix floor and Flash `FD_T1` T3 over-exploration), and all 18 earlier harness-debugging pilot/smoke runs are published in **[BENCHMARKS.md](./BENCHMARKS.md)**, **[`benchmarks/v1_1_day0/`](./benchmarks/v1_1_day0/README.md)**, and **[`benchmarks/phase2_oss/`](./benchmarks/phase2_oss/README.md)**.
 
 ---
 
 ## Open Core Licensing Boundary
 
-- **Open-Source Core (`Apache-2.0`)**: `crates/ambervein-core`, `crates/ambervein-cli` (CLI & 20-tool MCP server, cross-platform across **Windows / macOS / Linux**), and the `.ambervein/` collaborative data specification.
-- **Desktop Application (Currently Closed-Source, Free Distribution)**: Native desktop workbench distributed as prebuilt **Windows (`x86_64` NSIS / MSI)** installers in `v1.0.0` (with `SHA256SUMS.txt` verification checksums; macOS desktop release planned after hardware QA and Apple notarization).
+- **Open-Source Core (`Apache-2.0`)**: `crates/ambervein-core`, `crates/ambervein-cli` (CLI & 8-tool MCP server, cross-platform across **Windows / macOS / Linux**), and the `.ambervein/` collaborative data specification (Schema v3).
+- **Desktop Application (Currently Closed-Source, Free Distribution)**: Native desktop workbench distributed as prebuilt **Windows (`x86_64` NSIS / MSI)** installers in `v1.1.0` (with `SHA256SUMS.txt` verification checksums; macOS desktop release planned after hardware QA and Apple notarization).
 
 ## Quick Start & Building from Source
 
-- **Desktop App & Prebuilt CLI (Recommended)**: Download the **Windows** desktop installer (`.exe` / `.msi`) or standalone cross-platform `ambervein-cli` archive (**Windows / macOS / Linux**) from GitHub Releases and verify `SHA256SUMS.txt`.
+- **Desktop App & Prebuilt CLI (Recommended)**: Download the **Windows** desktop installer (`.exe` / `.msi`) or standalone cross-platform `ambervein-cli` archive (**Windows / macOS / Linux**) from GitHub Releases and verify `SHA256SUMS.txt` (see [SECURITY.md](./SECURITY.md)).
+- **10-Second Day-0 Tryout (Zero Config, Zero Ledger)**:
+  ```bash
+  # Build OS-isolated offline Agent Context Graph cache (0 files written to your repo)
+  ambervein-cli neural build --repo .
+  # Inspect the exact <15ms @AV-SLICE v1 white-box context for any source file
+  ambervein-cli vein match --repo . --path src/main.rs --explain
+  ```
 - **Onboard Your First Project (5–10 Min)**: Follow the bilingual **[New Project Cold-Start Guide (EN / 中文)](./COLD_START_GUIDE.md)** (copy-paste MCP 4-Step SOP prompt or pure CLI commands, human lock review, and Compile-to-IDE setup).
 - **Build Open-Source Core & CLI / MCP from Source**:
   ```bash
@@ -93,13 +103,13 @@ Across our in-house Rust + Tauri + React codebase (`AmberVein`) and 3 third-part
   cargo test --workspace --locked
   cargo clippy --workspace --all-targets --locked -- -D warnings
 
-  # 2. Build the release CLI & 20-tool MCP server binary
+  # 2. Build the release CLI & 8-tool MCP server binary
   cargo build --release --locked -p ambervein-cli
   ```
 
-## AI Integration (CLI & 20-Tool MCP Server)
+## AI Integration (CLI & 8-Tool MCP Server)
 
-The desktop **MCP Setup** tab provides one-click copyable setup prompts, standard MCP JSON, and Stdio form fields; standalone / CLI users can also copy the official bilingual **[Global Collaboration Rules Template (EN / 中文)](./GLOBAL_COLLABORATION_RULES.md)** directly. Manual configuration example:
+The desktop **AI / MCP** tab provides one-click copyable setup prompts, standard MCP JSON, and Stdio form fields for the ultra-slim **8-tool MCP surface** (`project`, `vein`, `guardrail`, `git`, `todo`, `review`, `canvas`, `stage`; measured wire size **`9,540 bytes <= 10.5 KB`**, zero bare `object` schemas); standalone / CLI users can also copy the official bilingual **[Global Collaboration Rules Template (EN / 中文)](./GLOBAL_COLLABORATION_RULES.md)** or follow **[MCP_INTEGRATION_COOKBOOK.md](./MCP_INTEGRATION_COOKBOOK.md)**. Manual configuration example:
 
 ```json
 {
@@ -115,11 +125,11 @@ The desktop **MCP Setup** tab provides one-click copyable setup prompts, standar
 }
 ```
 
-Zero-scan per-file L2 causal vein matching (supports `--hook-stdin` for `jq`-free cross-platform `PreToolUse` hooks):
+Zero-scan `<15ms` per-file L2 causal vein & Day-0 slice matching (supports `--hook-stdin` for `jq`-free cross-platform `PreToolUse` hooks):
 
 ```bash
 ambervein-cli vein match <project> --path <file_path> --max-chars 2400
 ambervein-cli vein match <project> --hook-stdin --max-chars 2400
 ```
 
-> **MCP Host Token Tip**: Lazy/deferred MCP hosts can mount the full 20-tool server directly with negligible static overhead; on eager full-schema hosts, consider enabling on-demand loading or using the compiled rule card + Hook / `ambervein-cli` zero-MCP-schema workflow (see measured token boundaries in [BENCHMARKS.md](./BENCHMARKS.md#51-production-overhead-boundary-global-rules--mcp-host-types)).
+> **MCP Host Token Tip**: The consolidated 8-tool MCP schema measures **`9,540 bytes`** (`<= 10.5 KB`, ~2.5k tokens even on eager full-schema hosts — 71% smaller than v1.0) with zero bare `object` types; both lazy and eager hosts can mount it cleanly, or pair the compiled rule card with `ambervein-cli` hooks for zero-MCP-schema workflows (see measured token boundaries in [BENCHMARKS.md](./BENCHMARKS.md#61-production-overhead-boundary-global-rules--mcp-host-types)).

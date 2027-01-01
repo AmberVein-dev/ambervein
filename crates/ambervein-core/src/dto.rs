@@ -7,9 +7,10 @@ use crate::git_semantic::{
 };
 use crate::models::{
     AddCausalVeinInput, AddGuardrailInput, CausalVeinCrossLink, CausalVeinNode, ClaimTodoInput,
-    Project, ReleaseTodoInput, ReviewDecision, ReviewLifecycle, StageStatus, TodoDispatchMode,
-    TodoEvidenceItem, TodoPriority, TodoReviewPin, TodoStatus, TodoVerificationItem,
-    UpdateCausalVeinInput, UpdateGuardrailInput, VeinLayout, VeinPerspective,
+    GuardrailCollisionAction, Project, ReleaseTodoInput, ResolveGuardrailCollisionInput,
+    ReviewDecision, ReviewLifecycle, StageStatus, TodoDispatchMode, TodoEvidenceItem, TodoPriority,
+    TodoReviewPin, TodoStatus, TodoVerificationItem, UpdateCausalVeinInput, UpdateGuardrailInput,
+    VeinLayout, VeinPerspective,
 };
 use crate::store::{ProjectStore, StoreError, TodoReviewExtensions};
 use serde::{Deserialize, Deserializer};
@@ -116,6 +117,8 @@ pub struct UpdateTodoReq {
     pub worktree_branch: Option<Option<String>>,
     #[serde(default)]
     pub related_docs: Option<Vec<String>>,
+    #[serde(default)]
+    pub tags: Option<Vec<String>>,
     #[serde(default)]
     pub verification_matrix: Option<Vec<TodoVerificationItem>>,
     #[serde(default)]
@@ -283,6 +286,52 @@ impl From<UpdateGuardrailReq> for UpdateGuardrailInput {
     }
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct DryRunGuardrailPatternsReq {
+    pub anchor_path: String,
+    #[serde(default)]
+    pub scope: Option<String>,
+    #[serde(default)]
+    pub patterns: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ResolveGuardrailCollisionReq {
+    pub action: GuardrailCollisionAction,
+    #[serde(default)]
+    pub new_path: Option<String>,
+    #[serde(default)]
+    pub new_symbols: Option<Vec<String>>,
+    #[serde(default)]
+    pub new_title: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+impl From<ResolveGuardrailCollisionReq> for ResolveGuardrailCollisionInput {
+    fn from(req: ResolveGuardrailCollisionReq) -> Self {
+        Self {
+            action: req.action,
+            new_path: req.new_path,
+            new_symbols: req.new_symbols,
+            new_title: req.new_title,
+            note: req.note,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct ApproveGuardrailProposalReq {
+    #[serde(default)]
+    pub overrides: Option<UpdateGuardrailReq>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct RejectGuardrailProposalReq {
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
 fn default_pin_to_ide_rules() -> bool {
     true
 }
@@ -322,6 +371,12 @@ impl From<AddCausalVeinReq> for AddCausalVeinInput {
             pin_to_ide_rules: req.pin_to_ide_rules,
         }
     }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct MatchCausalVeinsBatchReq {
+    #[serde(default)]
+    pub paths: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

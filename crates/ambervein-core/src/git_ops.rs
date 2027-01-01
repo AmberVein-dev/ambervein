@@ -15,7 +15,12 @@ pub use checkpoints::{
 };
 #[cfg(test)]
 pub(crate) use cmd::test_run_git_helper;
-pub use cmd::{read_current_branch_name, read_head_commit_hash, validate_commit_hash};
+#[cfg(test)]
+pub(crate) use workspace::parse_neural_git_log_z;
+pub use cmd::{
+    probe_git_dirs, read_current_branch_name, read_git_head_fast, read_head_commit_hash,
+    validate_commit_hash, GitDirProbe, GitHeadFast, GitRepoContext,
+};
 pub use hunks::{
     read_git_file_hunks, revert_git_file_hunk, DiffFileAdvisory, DiffHunkRiskLevel,
     DiffHunkRiskReason, DiffLineKind, GitDiffHunk, GitDiffLine, GitFileHunkDiff,
@@ -32,14 +37,18 @@ pub use time_machine::{
     TimeMachineStageBrief,
 };
 pub(crate) use workspace::{
-    collect_git_audit_changes_detailed, read_git_blob_text_for_symbol_check, GitAuditCollection,
+    collect_git_audit_changes_detailed, collect_git_audit_changes_with_snapshot,
+    read_git_blob_text_for_symbol_check, GitAuditCollection,
 };
 pub use workspace::{
-    collect_git_audit_changes, collect_git_file_churn, detect_git_summary, git_watch_signature,
-    inspect_git_workspace, read_git_commit_diff, read_git_file_diff, read_git_log,
-    read_git_node_log, revert_git_tracked_file, GitAuditFileChange, GitCommitDiff, GitCommitEntry,
-    GitCommitFileStat, GitFileDiff, GitFileKind, GitFileStatus, GitLogSnapshot, GitRevertResult,
-    GitWorkspaceSnapshot,
+    collect_git_audit_changes, collect_git_file_churn, collect_neural_git_history,
+    detect_git_summary, git_watch_signature, inspect_git_workspace,
+    inspect_git_workspace_with_context, read_git_commit_diff,
+    read_git_file_diff, read_git_file_diff_with_options, read_git_log, read_git_node_log,
+    revert_git_tracked_file,
+    GitAuditFileChange, GitCommitDiff, GitCommitEntry, GitCommitFileStat, GitFileDiff,
+    GitFileKind, GitFileStatus, GitLogSnapshot, GitRevertResult, GitWorkspaceSnapshot,
+    NeuralGitCommit,
 };
 
 use std::path::Path;
@@ -61,5 +70,15 @@ fn make_git_cmd(root: &Path) -> Command {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
+    cmd
+}
+
+/// Strictly read-only Git command builder: sets `GIT_OPTIONAL_LOCKS=0` so read-only queries
+/// never contend on `.git/index.lock` and removes `GIT_EXTERNAL_DIFF` (never sets it to empty
+/// string, which causes Exit 128 on Git 2.44+) to prevent user diff wrappers from corrupting output.
+pub(crate) fn make_git_readonly_cmd(root: &Path) -> Command {
+    let mut cmd = make_git_cmd(root);
+    cmd.env("GIT_OPTIONAL_LOCKS", "0");
+    cmd.env_remove("GIT_EXTERNAL_DIFF");
     cmd
 }

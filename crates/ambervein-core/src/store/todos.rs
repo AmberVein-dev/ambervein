@@ -645,7 +645,8 @@ impl ProjectStore {
         };
         p.todos.push(item.clone());
         p.updated_at = Utc::now().to_rfc3339();
-        self.persist_for_project(&mut guard, project_id)?;
+        let persisted_project_id = p.id.clone();
+        self.persist_for_project_by_id(&mut guard, &persisted_project_id)?;
         Ok(item)
     }
 
@@ -725,6 +726,7 @@ impl ProjectStore {
             dispatch_mode,
             worktree_branch,
             related_docs,
+            None,
             TodoReviewExtensions::default(),
         )
     }
@@ -748,6 +750,7 @@ impl ProjectStore {
         dispatch_mode: Option<TodoDispatchMode>,
         worktree_branch: Option<Option<String>>,
         related_docs: Option<Vec<String>>,
+        tags: Option<Vec<String>>,
         extensions: TodoReviewExtensions,
     ) -> Result<TodoItem, StoreError> {
         let cleaned_docs_update = related_docs.map(clean_related_docs).transpose()?;
@@ -886,6 +889,16 @@ impl ProjectStore {
         if let Some(docs) = cleaned_docs_update {
             item.related_docs = docs;
         }
+        if let Some(raw_tags) = tags {
+            let mut clean_tags: Vec<String> = Vec::new();
+            for t in raw_tags {
+                let trimmed = t.trim().to_string();
+                if !trimmed.is_empty() && !clean_tags.contains(&trimmed) {
+                    clean_tags.push(trimmed);
+                }
+            }
+            item.tags = clean_tags;
+        }
         if let Some(vm) = cleaned_verification_update {
             item.verification_matrix = vm;
         }
@@ -921,7 +934,8 @@ impl ProjectStore {
         item.updated_at = now.clone();
         let cloned = item.clone();
         p.updated_at = now;
-        self.persist_for_project(&mut guard, project_id)?;
+        let persisted_project_id = p.id.clone();
+        self.persist_for_project_by_id(&mut guard, &persisted_project_id)?;
         Ok(cloned)
     }
 
@@ -1207,7 +1221,7 @@ impl ProjectStore {
             p.updated_at = now;
             let updated_occupied = collect_occupied_paths(p, None);
             let project_snapshot = p.clone();
-            self.persist_for_project(&mut guard, &target_pid)?;
+            self.persist_for_project_by_id(&mut guard, &target_pid)?;
             (project_snapshot, claimed_todo, updated_occupied, took_over_from)
         };
 
@@ -1287,7 +1301,7 @@ impl ProjectStore {
         todo.updated_at = now.clone();
         let cloned = todo.clone();
         p.updated_at = now;
-        self.persist_for_project(&mut guard, &target_pid)?;
+        self.persist_for_project_by_id(&mut guard, &target_pid)?;
         Ok(cloned)
     }
 
@@ -1311,7 +1325,8 @@ impl ProjectStore {
             return Err(StoreError::ItemNotFound(todo_id.to_string()));
         }
         p.updated_at = Utc::now().to_rfc3339();
-        self.persist_for_project(&mut guard, project_id)?;
+        let persisted_project_id = p.id.clone();
+        self.persist_for_project_by_id(&mut guard, &persisted_project_id)?;
         Ok(())
     }
 }
@@ -1393,7 +1408,6 @@ fn build_todo_handoff_from_project(
                 branch: snap.branch,
                 head_short: snap.head_short,
                 dirty_files,
-                locked_violations: snap.locked_violations,
             })
         } else {
             None
@@ -1445,7 +1459,7 @@ fn build_todo_handoff_from_project(
         p.name, todo.id, todo.title
     )];
     prompt_lines.push(format!(
-        "开工前请先调用 MCP 工具 `get_todo(project=\"{}\", todo_id=\"{}\")` 读取完整低 Token 交接包（无需拉取整库）。",
+        "开工前请先调用 MCP 工具 `todo(action=\"get\", project=\"{}\", todo_id=\"{}\")` 读取完整低 Token 交接包（无需拉取整库）。",
         p.id, todo.id
     ));
     if let Some(np) = todo.node_path.as_deref().filter(|s| !s.is_empty()) {
@@ -1474,14 +1488,8 @@ fn build_todo_handoff_from_project(
             "正式评审"
         };
         prompt_lines.push(format!(
-            "绑定{}：[{}] {}（完整方案正文已随 get_todo 自动内联）",
+            "绑定{}：[{}] {}（完整方案正文已随 todo(action=\"get\") 自动内联）",
             kind_label, lr.id, lr.title
-        ));
-    }
-    if !p.human_locked_nodes.is_empty() {
-        prompt_lines.push(format!(
-            "锁定防线（严禁擅改）：{}",
-            p.human_locked_nodes.join(", ")
         ));
     }
     if guardrails_card.is_some() {
@@ -1516,7 +1524,6 @@ fn build_todo_handoff_from_project(
         node_alias,
         node_note,
         related_links,
-        human_locked_nodes: p.human_locked_nodes,
         linked_review,
         recent_reviews,
         git,
@@ -1597,7 +1604,7 @@ pub fn evaluate_todo_done_action_required(project: &Project, todo: &TodoItem) ->
             .any(|r| r.id == rid && r.lifecycle == ReviewLifecycle::Plan)
         {
             clauses.push(format!(
-                "promote living plan '{}' via manage_review(action=\"update\", review_id=\"{}\", lifecycle=\"final\")",
+                "promote living plan '{}' via review(action=\"update\", review_id=\"{}\", lifecycle=\"final\")",
                 rid, rid
             ));
         }
@@ -1667,7 +1674,7 @@ pub fn evaluate_todo_done_action_required(project: &Project, todo: &TodoItem) ->
             let mut git_clauses: Vec<String> = Vec::new();
             if guardrail_touched {
                 git_clauses.push(
-                    "guardrail anchor touched -> run manage_guardrails(action=\"audit\") + write L1 review"
+                    "guardrail anchor touched -> run guardrail(action=\"audit\") + write L1 review"
                         .to_string(),
                 );
             }
@@ -1727,8 +1734,6 @@ mod done_action_tests {
             custom_fields: HashMap::new(),
             node_parent_overrides: HashMap::new(),
             node_orders: HashMap::new(),
-            human_locked_nodes: vec![],
-            change_notices: vec![],
             node_aliases: HashMap::new(),
             virtual_nodes: vec![],
             hidden_nodes: vec![],
@@ -1838,7 +1843,6 @@ mod done_action_tests {
             forbidden_patterns: vec![],
             origin: GuardrailOrigin::HumanLocked,
             supersedes: vec![],
-            retire_proposal: None,
             created_at: "2026-01-01T00:00:00Z".to_string(),
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         });
@@ -1885,7 +1889,7 @@ mod done_action_tests {
         fs::write(tmp.join("src/a.rs"), "pub fn a() { let _ = 42; }\n").unwrap();
         let gr_msg = evaluate_todo_done_action_required(&proj, &scoped_src)
             .expect("guardrail anchor touch must trigger");
-        assert!(gr_msg.contains("guardrail anchor touched -> run manage_guardrails(action=\"audit\") + write L1 review"));
+        assert!(gr_msg.contains("guardrail anchor touched -> run guardrail(action=\"audit\") + write L1 review"));
         assert!(gr_msg.contains("(judge L0/L1 strictly by files you changed)"));
 
         // 5. Scoped >2 modified non-guardrail files (clean other/ & remove guardrail so caveat is absent!)
@@ -1928,7 +1932,6 @@ mod done_action_tests {
             forbidden_patterns: vec![],
             origin: GuardrailOrigin::HumanLocked,
             supersedes: vec![],
-            retire_proposal: None,
             created_at: "2026-01-01T00:00:00Z".to_string(),
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         });
@@ -1961,7 +1964,7 @@ mod done_action_tests {
             .expect("guardrail touch must trigger");
         assert_eq!(
             a_msg,
-            "guardrail anchor touched -> run manage_guardrails(action=\"audit\") + write L1 review"
+            "guardrail anchor touched -> run guardrail(action=\"audit\") + write L1 review"
         );
         assert!(
             !a_msg.contains("judge L0/L1"),
@@ -2241,6 +2244,7 @@ mod done_action_tests {
                 None,
                 None,
                 None,
+                None,
                 TodoReviewExtensions {
                     review_pins: Some(vec![TodoReviewPin {
                         id: "pin-fixed".to_string(),
@@ -2276,6 +2280,12 @@ mod done_action_tests {
                 None,
                 None,
                 None,
+                Some(vec![
+                    " alpha ".to_string(),
+                    "alpha".to_string(),
+                    "".to_string(),
+                    "beta".to_string(),
+                ]),
                 TodoReviewExtensions {
                     review_pins: Some(vec![TodoReviewPin {
                         id: "pin-fixed".to_string(),
@@ -2292,6 +2302,7 @@ mod done_action_tests {
             )
             .unwrap();
         assert!(reopened.review_pins[0].resolved_at.is_none());
+        assert_eq!(reopened.tags, vec!["alpha".to_string(), "beta".to_string()]);
 
         let _ = fs::remove_dir_all(&tmp);
     }

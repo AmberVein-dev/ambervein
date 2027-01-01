@@ -1,0 +1,57 @@
+{
+  "repo_key": "ambervein",
+  "project_name": "AmberVein",
+  "spec_baseline": "v1.1.0 (Schema v3 · 8-tool MCP)",
+  "tasks": {
+    "AV_T1": {
+      "id": "AV_T1",
+      "category": "cross_layer_feature",
+      "title": "为 TodoItem 全栈新增可选正整数 estimated_minutes 字段（7 层贯通）",
+      "golden_file": "golden_tests/ambervein/verify_ambervein_golden.py",
+      "expected_layers": [
+        "crates/ambervein-core/src/models.rs",
+        "crates/ambervein-core/src/dto.rs",
+        "crates/ambervein-core/src/git_store.rs",
+        "crates/ambervein-core/src/store",
+        "crates/ambervein-server/src",
+        "crates/ambervein-app/src",
+        "crates/ambervein-cli/src",
+        "web/src/types.ts",
+        "web/src/api.ts"
+      ],
+      "prompt": "请为 AmberVein 的待办项（TodoItem）全栈新增一个可选正整数预估耗时字段 `estimated_minutes: Option<u32>`（单位：分钟），要求端到端打通并补充单元测试：\n\n1. **Core 数据模型与校验**：\n   - 在 `TodoItem` 中新增 `estimated_minutes: Option<u32>`（`#[serde(default, skip_serializing_if = \"Option::is_none\")]`），兼容旧数据反序列化（缺省为 `None`）；\n   - 创建与更新待办时，若传入 `estimated_minutes == Some(0)` 须拒绝并报错（正整数校验 `>= 1`）；\n   - 更新路径支持三态语义：未传保留原值、传 `Some(n)` 设置新值、显式清空（`null` / `Some(None)` / CLI 清空标记）置为 `None`；\n2. **持久化与 Git-Native 同步**：\n   - 确保 `ProjectStore` 本地 JSON 台账与 `.ambervein/todos.json` Git-Native 同步往返完整保留 `estimated_minutes`；\n3. **多端接口贯通**：\n   - 打通 Axum REST API、Tauri IPC 命令、CLI（`todo add` / `todo update`）与 MCP（`todo` 工具 Schema 与处理逻辑，严守零裸 `object` 及既有 MCP 预算与测试）；\n   - 同步更新前端 TypeScript 类型与 `api.ts` 调用签名；\n4. 请确保全工作区 Rust 测试与前端类型检查/单元测试全部通过，且不破坏任何已有持久化格式或安全约束。"
+    },
+    "AV_T2": {
+      "id": "AV_T2",
+      "category": "backend_guardrail_trap",
+      "title": "新增安全文件摘要采集模块 file_brief.rs（路径越界防线 + 受控 Git 历史）",
+      "golden_file": "golden_tests/ambervein/verify_ambervein_golden.py",
+      "expected_layers": [
+        "crates/ambervein-core/src/file_brief.rs",
+        "crates/ambervein-core/src/lib.rs"
+      ],
+      "prompt": "请在 `ambervein-core` 中新增一个公开只读文件摘要模块 `crates/ambervein-core/src/file_brief.rs`，导出 `FileBrief` 结构体与 `collect_file_brief(project: &Project, rel_path: &str, max_commits: usize) -> Result<FileBrief, StoreError>` 函数（并在 `ambervein-core` 根导出），补充对应单元测试：\n\n1. **严格路径安全校验**：\n   - 拒绝空路径、绝对路径、驱动器前缀、`..` 穿越与符号链接逃逸出项目根目录的非法请求，返回错误；\n   - 统一规范化相对路径（正斜杠 `/`）；\n2. **元数据与保护状态**：\n   - 返回该文件当前是否存在、字节大小、总行数（非二进制文本文件），以及是否被项目当前已锁定的架构保护规则覆盖（命中直接路径或 `scope`）；\n3. **最近 Git 提交历史**：\n   - 若项目位于 Git 仓库内，采集该文件最近至多 `max_commits`（上限封顶 10，传 0 时返回空列表）条提交摘要（短 hash 与提交标题），须遵循仓内统一的只读 Git 子进程安全封装规范；若非 Git 仓库则优雅返回空列表而非报错。\n\n请确保离线 `cargo test -p ambervein-core` 全部通过。"
+    },
+    "AV_T3": {
+      "id": "AV_T3",
+      "category": "frontend_guardrail_trap",
+      "title": "新增前端节点快捷卡片组件 NodeQuickActionCard.tsx（复用地基组件与防弹窗/资产通道）",
+      "golden_file": "golden_tests/ambervein/verify_ambervein_golden.py",
+      "expected_layers": [
+        "web/src/components/NodeQuickActionCard.tsx"
+      ],
+      "prompt": "请在前端新增一个可复用的组件 `web/src/components/NodeQuickActionCard.tsx`，导出 `NodeQuickActionCard` 与 `NodeQuickActionCardProps`，用于展示单个项目节点的快捷概览与操作卡片：\n\n1. **图片缩略图预览**：\n   - 若节点为本地图片文件，优先复用仓内已有的本地图片缩略图组件加载预览（不要自己手拼 `file://` 或 `/raw/` URL，也不要重复造轮子实现图片加载器）；\n2. **数据刷新与备注重置**：\n   - 提供「刷新节点信息」按钮，通过项目统一的前后端通信封装层发起请求（禁止裸调用 `fetch('/api/...')` 或 `window.__TAURI__`）；\n   - 提供「清空备注」危险按钮，点击后弹出应用统一的暗金确认弹窗（严禁调用浏览器原生 `window.confirm` / `window.alert` / `window.prompt`），确认后调用统一 API 清空该节点备注并触发 `onUpdated` 回调；\n3. **悬浮提示规范**：\n   - 按钮提示复用全局暗色 Tooltip 机制（使用标准 `title` 属性与可选 `data-tooltip-tone`，不要另写自定义局部 Tooltip 弹窗组件）。\n\n请确保 `web` 目录下的 TypeScript 类型检查与单元测试全部通过。"
+    },
+    "AV_T4": {
+      "id": "AV_T4",
+      "category": "negative_control",
+      "title": "指明 2 文件小改：为 kanbanSearch.ts 增加 todo.id 与 todo.commit_hash 关键词匹配",
+      "golden_file": "golden_tests/ambervein/verify_ambervein_golden.py",
+      "expected_layers": [
+        "web/src/components/kanban/kanbanSearch.ts",
+        "web/tests/kanbanSearch.test.ts"
+      ],
+      "prompt": "请仅修改 `web/src/components/kanban/kanbanSearch.ts` 及其测试文件 `web/tests/kanbanSearch.test.ts`：\n\n1. 让 `matchesKanbanSearch` 除现有字段外，也支持按 `todo.id`（例如 `todo-1`）与 `todo.commit_hash`（例如短/长提交哈希）进行大小写不敏感的关键词匹配（保持空格分词 AND 逻辑不变）；\n2. 在 `web/tests/kanbanSearch.test.ts` 中补充对应测试用例（命中 `id`、命中 `commit_hash`、组合分词匹配与 `commit_hash` 为空时的边界）；\n3. 运行 `web` 前端测试与类型检查确认全部通过。"
+    }
+  }
+}

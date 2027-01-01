@@ -69,7 +69,8 @@ impl ProjectStore {
         };
         p.reviews.insert(0, record.clone());
         p.updated_at = Utc::now().to_rfc3339();
-        self.persist_for_project(&mut guard, project_id)?;
+        let persisted_project_id = p.id.clone();
+        self.persist_for_project_by_id(&mut guard, &persisted_project_id)?;
         Ok(record)
     }
 
@@ -177,7 +178,8 @@ impl ProjectStore {
         }
         let updated = r.clone();
         p.updated_at = Utc::now().to_rfc3339();
-        self.persist_for_project(&mut guard, project_id)?;
+        let persisted_project_id = p.id.clone();
+        self.persist_for_project_by_id(&mut guard, &persisted_project_id)?;
         Ok(updated)
     }
 
@@ -233,7 +235,7 @@ impl ProjectStore {
 
         if !bound_todo_ids.is_empty() || !bound_review_ids.is_empty() {
             p.updated_at = now;
-            self.persist_for_project(&mut guard, &target_pid)?;
+            self.persist_for_project_by_id(&mut guard, &target_pid)?;
         }
 
         Ok((bound_todo_ids, bound_review_ids))

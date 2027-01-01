@@ -2,21 +2,22 @@ use super::cmd::{
     git_head_object_type, git_repo_context, has_valid_head, is_path_in_index, normalize_rel_path,
     run_git_bounded, run_git_bounded_with_stdin, to_repo_path, GIT_CMD_TIMEOUT,
 };
-use super::make_git_cmd;
+use super::{make_git_cmd, make_git_readonly_cmd};
 use super::workspace::{
     is_git_binary_diff, parse_porcelain_v2_z, truncate_diff_text, truncate_utf8_prefix,
     GitFileKind, MAX_DIFF_LINES, MAX_DIFF_TEXT_BYTES, MAX_UNTRACKED_DIFF_BYTES,
     MAX_UNTRACKED_LINES,
 };
-use crate::guardrails::{evaluate_guardrail, symbol_exists_in_text};
+use crate::guardrails::{
+    evaluate_guardrail, rust_facade_owns_submodule, symbol_exists_in_text,
+};
 use crate::guardrails_audit::CompiledFileL2Matcher;
 use crate::guardrails_compiler::stable_fingerprint_hex;
 use crate::models::{
     ArchGuardrail, GuardrailFreshness, GuardrailOrigin, LinkKind, NodeRole, Project,
 };
 use crate::scanner::{
-    is_path_locked, normalize_rel, rel_eq as rel_eq_paths, rel_is_within as rel_is_within_path,
-    resolve_node_path,
+    normalize_rel, rel_eq as rel_eq_paths, rel_is_within as rel_is_within_path, resolve_node_path,
 };
 use crate::store::StoreError;
 use serde::{Deserialize, Serialize};
@@ -100,7 +101,6 @@ pub struct GitFileHunkDiff {
     pub is_binary: bool,
     pub is_untracked: bool,
     pub is_truncated: bool,
-    pub is_locked_violation: bool,
     pub has_staged_changes: bool,
     pub has_unstaged_changes: bool,
     pub can_revert_file: bool,
@@ -135,7 +135,7 @@ pub(super) fn inspect_single_file_git_status(
     repo_prefix: &str,
     local_norm: &str,
 ) -> SingleFileGitStatus {
-    let mut cmd = make_git_cmd(root);
+    let mut cmd = make_git_readonly_cmd(root);
     cmd.args(["status", "--porcelain=v2", "-z", "-uall", "--", local_norm]);
     let Ok(out) = run_git_bounded(cmd, GIT_CMD_TIMEOUT) else {
         return SingleFileGitStatus {
@@ -157,7 +157,7 @@ pub(super) fn inspect_single_file_git_status(
     }
 
     let stdout = String::from_utf8_lossy(&out.stdout);
-    let parsed = parse_porcelain_v2_z(&stdout, repo_prefix, &HashMap::new(), &[]);
+    let parsed = parse_porcelain_v2_z(&stdout, repo_prefix, &HashMap::new());
     let mut status = SingleFileGitStatus {
         has_staged: false,
         has_unstaged: false,
@@ -547,7 +547,6 @@ fn tag_hunks_with_risks(
     project: &Project,
     norm_path: &str,
     is_deleted: bool,
-    is_locked_violation: bool,
     locked_anchor_guardrails: &[&ArchGuardrail],
     hunks: &mut [GitDiffHunk],
 ) {
@@ -682,15 +681,20 @@ fn tag_hunks_with_risks(
         }
     }
 
-    // 2. L2 (High): Reuse guardrails_audit.rs pattern matching on Add lines
+    // 2. L2 (High): Reuse guardrails_audit.rs pattern matching (with 2-line adjacent window) on Add lines
     let l2_matcher = CompiledFileL2Matcher::for_file(project, norm_path);
     for h in hunks.iter_mut() {
         let mut counts_by_gr: HashMap<&str, usize> = HashMap::new();
+        let mut prev_added: Option<(usize, &str)> = None;
         for line in &h.lines {
             if line.kind != DiffLineKind::Add {
+                prev_added = None;
                 continue;
             }
-            for (g, matched_pat) in l2_matcher.match_added_line(&line.content) {
+            let cur_no = line.new_line.unwrap_or(0);
+            for (g, matched_pat) in
+                l2_matcher.match_added_line_with_prev(prev_added, cur_no, &line.content)
+            {
                 let entry = counts_by_gr.entry(g.id.as_str()).or_insert(0);
                 if *entry >= MAX_L2_REASONS_PER_RULE_PER_HUNK {
                     continue;
@@ -708,27 +712,11 @@ fn tag_hunks_with_risks(
                     line_number: line.new_line,
                 });
             }
+            prev_added = line.new_line.map(|n| (n, line.content.as_str()));
         }
     }
 
-    // 3. Locked node violation (High)
-    if is_locked_violation {
-        for h in hunks.iter_mut() {
-            h.risk_reasons.push(DiffHunkRiskReason {
-                kind: "locked_node_violation".to_string(),
-                severity: DiffHunkRiskLevel::High,
-                guardrail_id: None,
-                title: "Human-locked node modified".to_string(),
-                detail: format!(
-                    "Path '{}' is protected by human_locked_nodes.",
-                    norm_path
-                ),
-                line_number: None,
-            });
-        }
-    }
-
-    // 4. Precision Symbol Touch (Warning — ONLY hunks touching bound symbols of locked anchor guardrails)
+    // 3. Precision Symbol Touch (Warning — ONLY hunks touching bound symbols of locked anchor guardrails)
     for g in locked_anchor_guardrails {
         if g.symbols.is_empty() {
             continue;
@@ -813,16 +801,14 @@ pub fn read_git_file_hunks(
     let is_pure_untracked =
         !file_status.has_staged && (file_status.is_untracked || (!in_head_blob && !in_index));
     let has_unstaged_effective = file_status.has_unstaged || file_status.is_untracked;
-    let is_locked_violation = is_path_locked(&norm, &project.human_locked_nodes);
     let can_revert_file = has_head && in_head_blob && !is_pure_untracked;
 
     let locked_anchor_guardrails: Vec<&ArchGuardrail> = project
         .arch_guardrails
         .iter()
         .filter(|g| {
-            g.retire_proposal.is_none()
-                && g.origin == GuardrailOrigin::HumanLocked
-                && rel_eq_paths(&g.path, &norm)
+            g.origin == GuardrailOrigin::HumanLocked
+                && (rel_eq_paths(&g.path, &norm) || rust_facade_owns_submodule(&g.path, &norm))
         })
         .collect();
     let file_advisories = build_file_advisories(project, &norm, &locked_anchor_guardrails);
@@ -835,7 +821,6 @@ pub fn read_git_file_hunks(
                 is_binary: false,
                 is_untracked: true,
                 is_truncated: false,
-                is_locked_violation,
                 has_staged_changes: false,
                 has_unstaged_changes: false,
                 can_revert_file: false,
@@ -865,7 +850,6 @@ pub fn read_git_file_hunks(
                 is_binary: false,
                 is_untracked: true,
                 is_truncated: false,
-                is_locked_violation,
                 has_staged_changes: false,
                 has_unstaged_changes: true,
                 can_revert_file: false,
@@ -891,7 +875,6 @@ pub fn read_git_file_hunks(
                 is_binary: true,
                 is_untracked: true,
                 is_truncated: false,
-                is_locked_violation,
                 has_staged_changes: false,
                 has_unstaged_changes: true,
                 can_revert_file: false,
@@ -966,7 +949,6 @@ pub fn read_git_file_hunks(
             project,
             &norm,
             false,
-            is_locked_violation,
             &locked_anchor_guardrails,
             &mut hunks,
         );
@@ -985,7 +967,6 @@ pub fn read_git_file_hunks(
             is_binary: false,
             is_untracked: true,
             is_truncated,
-            is_locked_violation,
             has_staged_changes: false,
             has_unstaged_changes: true,
             can_revert_file: false,
@@ -999,7 +980,7 @@ pub fn read_git_file_hunks(
     }
 
     // Tracked file: select exact diff source
-    let mut cmd = make_git_cmd(root);
+    let mut cmd = make_git_readonly_cmd(root);
     cmd.args([
         "-c",
         "core.quotepath=false",
@@ -1047,7 +1028,6 @@ pub fn read_git_file_hunks(
             is_binary: true,
             is_untracked: false,
             is_truncated: false,
-            is_locked_violation,
             has_staged_changes: file_status.has_staged,
             has_unstaged_changes: has_unstaged_effective,
             can_revert_file,
@@ -1135,7 +1115,6 @@ pub fn read_git_file_hunks(
         project,
         &norm,
         file_status.is_deleted,
-        is_locked_violation,
         &locked_anchor_guardrails,
         &mut hunks,
     );
@@ -1154,7 +1133,6 @@ pub fn read_git_file_hunks(
         is_binary: false,
         is_untracked: false,
         is_truncated,
-        is_locked_violation,
         has_staged_changes: file_status.has_staged,
         has_unstaged_changes: has_unstaged_effective,
         can_revert_file,
@@ -1247,7 +1225,7 @@ pub fn revert_git_file_hunk(
     let staged_only = status.has_staged && !has_unstaged_effective;
 
     // Re-read the exact untruncated unified diff
-    let mut diff_cmd = make_git_cmd(root);
+    let mut diff_cmd = make_git_readonly_cmd(root);
     diff_cmd.args([
         "-c",
         "core.quotepath=false",

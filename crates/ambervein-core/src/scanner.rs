@@ -1,4 +1,5 @@
 use crate::aliases::resolve_display_alias_for_locale;
+use crate::auto_subtitle::extract_leaf_auto_subtitle;
 use crate::models::{
     FileNode, FilePreview, Project, ProjectScanResult, ProjectStats, TodoStatus, VersionEntry,
     VersionGroupSummary,
@@ -407,15 +408,14 @@ fn materialize_virtual_dir(
                 effective_locale,
             );
             let logical_parent = project.node_parent_overrides.get(&frel).cloned();
-            let locked_by_human = is_path_directly_locked(&frel, &project.human_locked_nodes);
 
             children.push(FileNode {
                 id: frel.clone(),
                 name: file_name.clone(),
                 display_name,
+                auto_subtitle: None,
                 relative_path: frel.clone(),
                 logical_parent,
-                locked_by_human,
                 is_virtual: false,
                 node_role: project
                     .node_roles
@@ -451,15 +451,14 @@ fn materialize_virtual_dir(
         resolve_display_alias_for_locale(&project.node_aliases, rel, name, true, effective_locale)
     };
     let logical_parent = project.node_parent_overrides.get(rel).cloned();
-    let locked_by_human = is_path_directly_locked(rel, &project.human_locked_nodes);
 
     FileNode {
         id: rel.to_string(),
         name: name.to_string(),
         display_name,
+        auto_subtitle: None,
         relative_path: rel.to_string(),
         logical_parent,
-        locked_by_human,
         is_virtual: false,
         node_role: project
             .node_roles
@@ -654,16 +653,20 @@ fn scan_dir_recursive(
                     false,
                     effective_locale,
                 );
+                let auto_subtitle = if display_name.is_none() {
+                    extract_leaf_auto_subtitle(project, &frel)
+                } else {
+                    None
+                };
                 let logical_parent = project.node_parent_overrides.get(&frel).cloned();
-                let locked_by_human = is_path_directly_locked(&frel, &project.human_locked_nodes);
 
                 children.push(FileNode {
                     id: frel.clone(),
                     name: entry_name,
                     display_name,
+                    auto_subtitle,
                     relative_path: frel.clone(),
                     logical_parent,
-                    locked_by_human,
                     is_virtual: false,
                     node_role: project
                         .node_roles
@@ -706,15 +709,14 @@ fn scan_dir_recursive(
         )
     };
     let logical_parent = project.node_parent_overrides.get(&rel).cloned();
-    let locked_by_human = is_path_directly_locked(&rel, &project.human_locked_nodes);
 
     Ok(FileNode {
         id: rel.clone(),
         name,
         display_name,
+        auto_subtitle: None,
         relative_path: rel.clone(),
         logical_parent,
-        locked_by_human,
         is_virtual: false,
         node_role: project
             .node_roles
@@ -850,9 +852,9 @@ fn inject_virtual_nodes(
             id: vn.id.clone(),
             name: vn.name.clone(),
             display_name,
+            auto_subtitle: None,
             relative_path: vn.id.clone(),
             logical_parent: Some(vn.parent_path.clone()),
-            locked_by_human: is_path_directly_locked(&vn.id, &project.human_locked_nodes),
             is_virtual: true,
             node_role: project
                 .node_roles
@@ -1031,68 +1033,6 @@ pub fn validate_rel_path(rel_path: &str) -> Result<String, String> {
         return Err(format!("Path cannot refer to project root: {}", rel_path));
     }
     Ok(parts.join("/"))
-}
-
-/// Check whether `file_path` itself is directly listed in `locked_nodes`.
-/// Uses case-insensitive matching on Windows and macOS to match NTFS/APFS semantics and `is_path_locked`.
-pub fn is_path_directly_locked(file_path: &str, locked_nodes: &[String]) -> bool {
-    let norm_file = normalize_rel(file_path);
-    if norm_file.is_empty() {
-        return false;
-    }
-    #[cfg(any(windows, target_os = "macos"))]
-    let cmp_file = norm_file.to_lowercase();
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let cmp_file = norm_file;
-
-    for locked in locked_nodes {
-        let norm_locked = normalize_rel(locked);
-        if norm_locked.is_empty() {
-            continue;
-        }
-        #[cfg(any(windows, target_os = "macos"))]
-        let cmp_locked = norm_locked.to_lowercase();
-        #[cfg(not(any(windows, target_os = "macos")))]
-        let cmp_locked = norm_locked;
-
-        if cmp_file == cmp_locked {
-            return true;
-        }
-    }
-    false
-}
-
-/// Check whether `file_path` is protected by `locked_nodes` (exact file or descendant of a locked folder).
-/// Uses case-insensitive matching on Windows and macOS to match NTFS/APFS semantics.
-pub fn is_path_locked(file_path: &str, locked_nodes: &[String]) -> bool {
-    let norm_file = normalize_rel(file_path);
-    if norm_file.is_empty() {
-        return false;
-    }
-    #[cfg(any(windows, target_os = "macos"))]
-    let cmp_file = norm_file.to_lowercase();
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let cmp_file = norm_file;
-
-    for locked in locked_nodes {
-        let norm_locked = normalize_rel(locked);
-        if norm_locked.is_empty() {
-            continue;
-        }
-        #[cfg(any(windows, target_os = "macos"))]
-        let cmp_locked = norm_locked.to_lowercase();
-        #[cfg(not(any(windows, target_os = "macos")))]
-        let cmp_locked = norm_locked;
-
-        if cmp_file == cmp_locked
-            || (cmp_file.len() > cmp_locked.len()
-                && cmp_file.starts_with(&cmp_locked)
-                && cmp_file.as_bytes().get(cmp_locked.len()) == Some(&b'/'))
-        {
-            return true;
-        }
-    }
-    false
 }
 
 pub fn resolve_node_path(project: &Project, relative_path: &str) -> Result<PathBuf, ScanError> {
@@ -1456,9 +1396,9 @@ mod tests {
             id: id.to_string(),
             name: id.rsplit('/').next().unwrap_or(id).to_string(),
             display_name: None,
+            auto_subtitle: None,
             relative_path: id.to_string(),
             logical_parent: None,
-            locked_by_human: false,
             is_virtual: false,
             node_role: None,
             is_dir: true,
@@ -1495,8 +1435,6 @@ mod tests {
             custom_fields: HashMap::new(),
             node_parent_overrides: HashMap::new(),
             node_orders: HashMap::new(),
-            human_locked_nodes: vec![],
-            change_notices: vec![],
             node_aliases: HashMap::new(),
             virtual_nodes: vec![],
             hidden_nodes: vec![],
@@ -1617,23 +1555,8 @@ mod tests {
     }
 
     #[test]
-    fn lock_matching_and_rel_within_prevent_sibling_prefix_collisions() {
-        let locked = vec!["".to_string(), "src/core".to_string(), "./docs\\spec.md".to_string()];
-
-        assert!(!is_path_locked("", &locked));
-        assert!(!is_path_directly_locked("", &locked));
-
-        // Direct file & dir locks
-        assert!(is_path_directly_locked("src/core", &locked));
-        assert!(is_path_locked("src/core", &locked));
-        assert!(is_path_directly_locked("docs/spec.md", &locked));
-
-        // Descendant of locked dir is protected by `is_path_locked` but not directly locked
-        assert!(!is_path_directly_locked("src/core/engine.rs", &locked));
-        assert!(is_path_locked("src/core/engine.rs", &locked));
-
+    fn rel_within_prevents_sibling_prefix_collisions() {
         // Sibling prefix (`src/core2`) must NEVER false-match `src/core`
-        assert!(!is_path_locked("src/core2/engine.rs", &locked));
         assert!(!rel_is_within("src/core2/engine.rs", "src/core"));
         assert!(rel_is_within("src/core/engine.rs", "src/core"));
         assert!(!rel_is_within("", "src/core"));
@@ -1641,8 +1564,6 @@ mod tests {
 
         #[cfg(windows)]
         {
-            assert!(is_path_locked("SRC\\CORE\\Engine.RS", &locked));
-            assert!(is_path_directly_locked("DOCS/SPEC.MD", &locked));
             assert!(rel_eq("SRC/Core", "src\\core"));
         }
     }

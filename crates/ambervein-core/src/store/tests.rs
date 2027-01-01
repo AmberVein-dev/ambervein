@@ -1,9 +1,9 @@
 use super::{paths_overlap, ProjectStore, StoreError};
 use crate::models::{
     AddGuardrailInput, ChangeActor, ClaimTodoInput, ConvergeLineState, GuardrailOrigin,
-    GuardrailRetireKind, IdeSyncConfig, LinkKind, NodeRole, ProposeGuardrailRetireInput,
-    ReleaseTodoInput, ReviewDecision, ReviewLifecycle, ReviewRecord, StoreData, TodoDispatchMode,
-    TodoItem, TodoPriority, TodoStatus, UpdateGuardrailInput, CURRENT_SCHEMA_VERSION,
+    GuardrailRetireKind, IdeSyncConfig, LinkKind, NodeRole, ReleaseTodoInput, ReviewDecision,
+    ReviewLifecycle, ReviewRecord, StoreData, TodoDispatchMode, TodoItem, TodoPriority,
+    TodoStatus, UpdateGuardrailInput, CURRENT_SCHEMA_VERSION,
 };
 use std::fs;
 use std::time::Duration;
@@ -302,7 +302,7 @@ fn git_native_store_roundtrip_auto_detect_and_external_reload() {
 }
 
 #[test]
-fn canvas_ops_block_root_deletion_traversal_and_locked_descendants() {
+fn canvas_ops_block_root_deletion_and_traversal() {
     let tmp_dir = std::env::temp_dir().join(format!("ambervein_sec_{}", Uuid::new_v4()));
     let proj_root = tmp_dir.join("repo");
     fs::create_dir_all(proj_root.join("locked_dir")).unwrap();
@@ -326,16 +326,10 @@ fn canvas_ops_block_root_deletion_traversal_and_locked_descendants() {
     assert!(store.add_canvas_node(&p.id, "", "..", None, true, None, ChangeActor::Human).is_err());
     assert!(store.add_canvas_node(&p.id, "", ".", None, true, None, ChangeActor::Human).is_err());
 
-    // Locking a folder protects its descendants from Agent move/delete
+    // Logical canvas deletion never mutates or deletes files on disk
     store
-        .move_node_logical(&p.id, "locked_dir", "", ChangeActor::Human, None)
-        .unwrap();
-    assert!(store
         .delete_canvas_node(&p.id, "locked_dir/file.txt", ChangeActor::Agent)
-        .is_err());
-    assert!(store
-        .move_node_logical(&p.id, "locked_dir/file.txt", "", ChangeActor::Agent, None)
-        .is_err());
+        .unwrap();
     assert!(proj_root.join("locked_dir/file.txt").is_file());
 
     let _ = fs::remove_dir_all(&tmp_dir);
@@ -406,31 +400,33 @@ fn disk_move_migrates_metadata_and_blocks_logical_cycles() {
         .move_node_logical(&p.id, "dir_b", "dir_a", ChangeActor::Human, None)
         .is_err());
 
-    // Attach metadata (including version_final) to dir_a/spec.md, then confirm disk move of dir_a into dir_b
+    // Metadata stays purely logical; real disk files remain untouched (non-destructive)
     store.set_node_note(&p.id, "dir_a/spec.md", "重要说明".into()).unwrap();
     store.set_node_alias(&p.id, "dir_a/spec.md", "规格文档".into()).unwrap();
     store
         .mark_version_final(&p.id, "dir_a::spec.md", "dir_a/spec_v1.md")
         .unwrap();
-    let notice_id = store.get_project(&p.id).unwrap().change_notices[0].id.clone();
-    store.confirm_change(&p.id, &notice_id, true).unwrap();
 
-    assert!(root.join("dir_b/dir_a/spec.md").is_file());
+    assert!(root.join("dir_a/spec.md").is_file());
     let updated = store.get_project(&p.id).unwrap();
     assert_eq!(
-        updated.node_notes.get("dir_b/dir_a/spec.md").map(String::as_str),
+        updated.node_parent_overrides.get("dir_a").map(String::as_str),
+        Some("dir_b")
+    );
+    assert_eq!(
+        updated.node_notes.get("dir_a/spec.md").map(String::as_str),
         Some("重要说明")
     );
     assert_eq!(
-        updated.node_aliases.get("dir_b/dir_a/spec.md").map(String::as_str),
+        updated.node_aliases.get("dir_a/spec.md").map(String::as_str),
         Some("规格文档")
     );
     assert_eq!(
         updated
             .version_finals
-            .get("dir_b/dir_a::spec.md")
+            .get("dir_a::spec.md")
             .map(String::as_str),
-        Some("dir_b/dir_a/spec_v1.md")
+        Some("dir_a/spec_v1.md")
     );
 
     let _ = fs::remove_dir_all(&tmp_dir);
@@ -620,17 +616,19 @@ fn reorder_children_natural_sort_sparse_override_and_lock_guard() {
     let custom_ids: Vec<&str> = scanned_custom.root.children.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(custom_ids, vec!["doc_10.md", "dir_b", "dir_a", "doc_1.md", "doc_2.md"]);
 
-    // 3. Human lock blocks Agent from reordering locked node
+    // 3. Agent can reorder logical canvas children freely (human_locked_nodes retired in Schema v3)
     store
         .move_node_logical(&p.id, "doc_2.md", "dir_a", ChangeActor::Human, None)
         .unwrap();
-    let agent_err = store.reorder_children(
-        &p.id,
-        "dir_a",
-        vec!["doc_2.md".into()],
-        ChangeActor::Agent,
-    );
-    assert!(agent_err.is_err());
+    let agent_ok = store
+        .reorder_children(
+            &p.id,
+            "dir_a",
+            vec!["doc_2.md".into()],
+            ChangeActor::Agent,
+        )
+        .unwrap();
+    assert_eq!(agent_ok, vec!["doc_2.md"]);
 
     // 4. Empty list resets to default order
     let cleared = store
@@ -659,7 +657,7 @@ fn special_nodes_and_converge_links_roundtrip() {
         )
         .unwrap();
 
-    let (c1, n1) = store
+    let c1 = store
         .add_canvas_node(
             &p.id,
             "",
@@ -670,12 +668,8 @@ fn special_nodes_and_converge_links_roundtrip() {
             ChangeActor::Human,
         )
         .unwrap();
-    // Pure logic special nodes must reject apply_to_disk=true
-    assert!(store.confirm_change(&p.id, &n1.id, true).is_err());
-    // Confirming without disk write succeeds and clears notice
-    store.confirm_change(&p.id, &n1.id, false).unwrap();
 
-    let (c2, _) = store
+    let c2 = store
         .add_canvas_node(
             &p.id,
             "",
@@ -718,7 +712,7 @@ fn special_nodes_and_converge_links_roundtrip() {
             None,
         )
         .is_err());
-    let (blk, _) = store
+    let blk = store
         .add_canvas_node(
             &p.id,
             "mod_a",
@@ -1031,58 +1025,33 @@ fn guardrails_semantic_retire_unlock_free_purge_and_changelog_roundtrip() {
         .unwrap();
     assert_eq!(g_new.supersedes, vec![g_locked_shell.id.clone()]);
 
-    // 4. AI attaches non-destructive semantic retirement proposal onto human_locked Fresh guardrail
-    let retired = store
-        .propose_guardrail_retire(
-            &p.id,
-            &g_locked_shell.id,
-            ProposeGuardrailRetireInput {
-                kind: GuardrailRetireKind::Migrated,
-                target_path: Some("src/v2.rs".to_string()),
-                replaced_by: Some(g_new.id.clone()),
-                reason: "内部已重构迁移至 V2 统一引擎".to_string(),
-            },
-            ChangeActor::Agent,
-        )
-        .unwrap();
-    assert_eq!(retired.origin, GuardrailOrigin::HumanLocked);
-    assert_eq!(retired.title, "旧同步引擎");
-    assert!(retired.retire_proposal.is_some());
-
-    // 5. Evaluation aggregates both physical STALE (1) and semantic retire_pending (1) => expired_count = 2
+    // 4. Evaluation reports physical STALE (1) => expired_count = 1
     let eval = store.list_guardrails(&p.id, None, None).unwrap();
     assert_eq!(eval.stale_count, 1);
-    assert_eq!(eval.retire_pending_count, 1);
-    assert_eq!(eval.expired_count, 2);
-    assert!(eval.card_markdown.contains("[RETIRE(migrated → src/v2.rs"));
+    assert_eq!(eval.expired_count, 1);
 
-    // 6. Agent MUST NOT batch-purge or delete human_locked rules
+    // 5. Agent MUST NOT batch-purge or delete human_locked rules
     assert!(store.purge_stale_guardrails(&p.id, ChangeActor::Agent).is_err());
     assert!(store
         .delete_guardrail(&p.id, &g_locked_shell.id, ChangeActor::Agent)
         .is_err());
 
-    // 7. Human executes unlock-free batch purge: both locked expired guardrails vanish & log cleanly
+    // 6. Human executes unlock-free batch purge: physical stale locked guardrail vanishes & logs cleanly;
+    // fresh locked guardrail remains untouched until explicitly deleted by human.
     let purged = store.purge_stale_guardrails(&p.id, ChangeActor::Human).unwrap();
-    assert_eq!(purged.purged_count, 2);
-    assert!(purged.purged_ids.contains(&g_locked_shell.id));
+    assert_eq!(purged.purged_count, 1);
     assert!(purged.purged_ids.contains(&g_locked_stale.id));
-    assert_eq!(purged.changelog_entries.len(), 2);
+    assert_eq!(purged.changelog_entries.len(), 1);
 
-    // 8. Reload from `.ambervein/guardrails.json` -> g_new + 2 changelog entries persist intact
+    // 7. Reload from `.ambervein/guardrails.json` -> g_locked_shell + g_new + 1 changelog entry persist intact
     let store2 = ProjectStore::open(&store_path).unwrap();
     let eval2 = store2.list_guardrails(&p.id, None, None).unwrap();
-    assert_eq!(eval2.total_count, 1);
-    assert_eq!(eval2.items[0].guardrail.id, g_new.id);
-    assert_eq!(eval2.changelog.len(), 2);
-    let migrated_entry = eval2
-        .changelog
-        .iter()
-        .find(|c| c.id == g_locked_shell.id)
-        .unwrap();
-    assert_eq!(migrated_entry.action, GuardrailRetireKind::Migrated);
-    assert_eq!(migrated_entry.target_path.as_deref(), Some("src/v2.rs"));
-    assert_eq!(migrated_entry.replaced_by.as_deref(), Some(g_new.id.as_str()));
+    assert_eq!(eval2.total_count, 2);
+    assert!(eval2.items.iter().any(|i| i.guardrail.id == g_new.id));
+    assert!(eval2.items.iter().any(|i| i.guardrail.id == g_locked_shell.id));
+    assert_eq!(eval2.changelog.len(), 1);
+    assert_eq!(eval2.changelog[0].id, g_locked_stale.id);
+    assert_eq!(eval2.changelog[0].action, GuardrailRetireKind::Removed);
 
     let _ = fs::remove_dir_all(&tmp_dir);
 }
@@ -2182,7 +2151,6 @@ fn causal_vein_crud_lock_git_store_roundtrip_and_todo_handoff_veins_card() {
             ChangeActor::Agent,
         )
         .unwrap();
-    assert!(!added.human_locked);
     assert!(proj_root.join(".ambervein/veins.json").is_file());
 
     // 2. Evaluate list & get & match
@@ -2191,36 +2159,8 @@ fn causal_vein_crud_lock_git_store_roundtrip_and_todo_handoff_veins_card() {
     assert_eq!(listed.stale_count, 0);
     assert_eq!(listed.items[0].freshness, VeinFreshness::Fresh);
 
-    // 3. Lock vein -> Agent cannot self-lock; Human locks -> Agent cannot update, delete, or unlock; Human can
-    assert!(store
-        .set_causal_vein_lock(&p.id, &added.id, true, ChangeActor::Agent)
-        .is_err());
-    let locked = store
-        .set_causal_vein_lock(&p.id, &added.id, true, ChangeActor::Human)
-        .unwrap();
-    assert!(locked.human_locked);
-
-    assert!(store
-        .update_causal_vein(
-            &p.id,
-            &added.id,
-            UpdateCausalVeinInput {
-                title: Some("Sneaky AI Edit".to_string()),
-                title_alias: None,
-                ..Default::default()
-            },
-            ChangeActor::Agent,
-        )
-        .is_err());
-    assert!(store
-        .delete_causal_vein(&p.id, &added.id, ChangeActor::Agent)
-        .is_err());
-    assert!(store
-        .set_causal_vein_lock(&p.id, &added.id, false, ChangeActor::Agent)
-        .is_err());
-
-    // Human can update and unlock
-    let human_updated = store
+    // 3. Causal veins are unlocked living maps (only ArchGuardrail carries human locks)
+    let updated = store
         .update_causal_vein(
             &p.id,
             &added.id,
@@ -2229,10 +2169,10 @@ fn causal_vein_crud_lock_git_store_roundtrip_and_todo_handoff_veins_card() {
                 title_alias: None,
                 ..Default::default()
             },
-            ChangeActor::Human,
+            ChangeActor::Agent,
         )
         .unwrap();
-    assert_eq!(human_updated.title, "Verified Architecture Chain");
+    assert_eq!(updated.title, "Verified Architecture Chain");
 
     // 4. Todo with `related_docs` round-trips via `.ambervein/todos.json` and auto-inlines `veins_card` in `get_todo_handoff`
     let td = store
@@ -2269,10 +2209,7 @@ fn causal_vein_crud_lock_git_store_roundtrip_and_todo_handoff_veins_card() {
     assert_eq!(reloaded.causal_veins[0].title, "Verified Architecture Chain");
     assert_eq!(reloaded.todos[0].related_docs, vec!["docs/arch.md"]);
 
-    // Human unlocks & deletes cleanly
-    store
-        .set_causal_vein_lock(&p.id, &added.id, false, ChangeActor::Human)
-        .unwrap();
+    // Delete cleanly
     store
         .delete_causal_vein(&p.id, &added.id, ChangeActor::Agent)
         .unwrap();
@@ -2387,8 +2324,8 @@ fn i18n_project_settings_csv_and_vein_alias_clear_roundtrip() {
 }
 
 #[test]
-fn set_node_lock_roundtrip_guards_agent_and_validates_paths() {
-    let tmp_dir = std::env::temp_dir().join(format!("ambervein_node_lock_{}", Uuid::new_v4()));
+fn canvas_node_operations_are_strictly_non_destructive_logical_overlays() {
+    let tmp_dir = std::env::temp_dir().join(format!("ambervein_canvas_logical_{}", Uuid::new_v4()));
     let proj_dir = tmp_dir.join("repo");
     fs::create_dir_all(proj_dir.join("src/core")).unwrap();
     fs::create_dir_all(proj_dir.join("src/other")).unwrap();
@@ -2398,7 +2335,7 @@ fn set_node_lock_roundtrip_guards_agent_and_validates_paths() {
     let store = ProjectStore::open(&store_path).unwrap();
     let p = store
         .create_project(
-            "LockDemo".to_string(),
+            "LogicalCanvas".to_string(),
             proj_dir.to_string_lossy().to_string(),
             "software_dev".to_string(),
             "".to_string(),
@@ -2406,79 +2343,37 @@ fn set_node_lock_roundtrip_guards_agent_and_validates_paths() {
         .unwrap();
     store.set_git_sync(&p.id, true).unwrap();
 
-    // Reject root and path traversal
-    assert!(store.set_node_lock(&p.id, "", true).is_err());
-    assert!(store.set_node_lock(&p.id, "../outside.txt", true).is_err());
-
-    // Explicit lock on directory is idempotent and persists to store + .ambervein/canvas.json
-    assert!(store.set_node_lock(&p.id, "src/core", true).unwrap());
-    assert!(store.set_node_lock(&p.id, "src/core", true).unwrap());
-    let after_lock = store.get_project(&p.id).unwrap();
-    assert_eq!(after_lock.human_locked_nodes, vec!["src/core".to_string()]);
-    assert!(proj_dir.join(".ambervein/canvas.json").is_file());
-
-    // Scanner marks locked_by_human on the directly locked node
-    let scanned = crate::scanner::scan_project_tree(&after_lock, 5).unwrap();
-    let src_dir = scanned.root.children.iter().find(|n| n.id == "src").unwrap();
-    let core_dir = src_dir.children.iter().find(|n| n.id == "src/core").unwrap();
-    assert!(core_dir.locked_by_human);
-
-    // Agent cannot move, reorder, or delete locked folder or its descendant files
-    assert!(store
-        .move_node_logical(&p.id, "src/core/engine.rs", "src/other", ChangeActor::Agent, None)
-        .is_err());
-    assert!(store
-        .reorder_children(
+    // Virtual node add + direct delete leaves disk completely untouched
+    let vn = store
+        .add_canvas_node(
             &p.id,
-            "src/core",
-            vec!["src/core/engine.rs".to_string()],
+            "src",
+            "planned_gate",
+            Some("规划卡点".into()),
+            false,
+            Some(NodeRole::Blocker),
             ChangeActor::Agent,
         )
-        .is_err());
-    assert!(store
-        .delete_canvas_node(&p.id, "src/core/engine.rs", ChangeActor::Agent)
-        .is_err());
+        .unwrap();
+    assert_eq!(vn.id, "src/planned_gate");
+    store
+        .delete_canvas_node(&p.id, "src/planned_gate", ChangeActor::Agent)
+        .unwrap();
+    assert!(store.get_project(&p.id).unwrap().virtual_nodes.is_empty());
 
-    // Reload from disk and verify lock persisted across restart
-    let store2 = ProjectStore::open(&store_path).unwrap();
-    assert_eq!(
-        store2.get_project(&p.id).unwrap().human_locked_nodes,
-        vec!["src/core".to_string()]
-    );
-
-    // Explicit human unlock clears lock and restores agent canvas move capability
-    assert!(!store2.set_node_lock(&p.id, "src/core", false).unwrap());
-    assert!(store2.get_project(&p.id).unwrap().human_locked_nodes.is_empty());
-    let scanned_after =
-        crate::scanner::scan_project_tree(&store2.get_project(&p.id).unwrap(), 5).unwrap();
-    let src_after = scanned_after.root.children.iter().find(|n| n.id == "src").unwrap();
-    let core_after = src_after.children.iter().find(|n| n.id == "src/core").unwrap();
-    assert!(!core_after.locked_by_human);
-
-    store2
+    // Logical move & hide never mutate real files on disk
+    store
         .move_node_logical(&p.id, "src/core/engine.rs", "src/other", ChangeActor::Agent, None)
         .unwrap();
-
-    // Windows case-folding canonicalization: locking "Src/Core" marks "src/core" locked_by_human
-    // in scanner, re-locking canonicalizes casing, and unlocking removes it cleanly.
-    #[cfg(windows)]
-    {
-        assert!(store2.set_node_lock(&p.id, "Src/Core", true).unwrap());
-        let scanned_case =
-            crate::scanner::scan_project_tree(&store2.get_project(&p.id).unwrap(), 5).unwrap();
-        let src_case = scanned_case.root.children.iter().find(|n| n.id == "src").unwrap();
-        let core_case = src_case.children.iter().find(|n| n.id == "src/core").unwrap();
-        assert!(core_case.locked_by_human);
-
-        // Re-locking with canonical casing replaces the case-drifted entry without duplicating
-        assert!(store2.set_node_lock(&p.id, "src/core", true).unwrap());
-        assert_eq!(
-            store2.get_project(&p.id).unwrap().human_locked_nodes,
-            vec!["src/core".to_string()]
-        );
-        assert!(!store2.set_node_lock(&p.id, "SRC/CORE", false).unwrap());
-        assert!(store2.get_project(&p.id).unwrap().human_locked_nodes.is_empty());
-    }
+    store
+        .delete_canvas_node(&p.id, "src/core/engine.rs", ChangeActor::Human)
+        .unwrap();
+    assert!(proj_dir.join("src/core/engine.rs").is_file());
+    assert!(store
+        .get_project(&p.id)
+        .unwrap()
+        .hidden_nodes
+        .contains(&"src/core/engine.rs".to_string()));
 
     let _ = fs::remove_dir_all(&tmp_dir);
 }
@@ -2635,17 +2530,13 @@ fn git_store_import_and_hot_reload_never_silently_enable_ide_sync() {
 }
 
 #[test]
-fn confirm_change_blocks_add_traversal_and_symlink_delete_or_move_dereference() {
-    let base = std::env::temp_dir().join(format!("ambervein_canvas_sec_{}", Uuid::new_v4()));
+fn legacy_v2_canvas_json_with_change_notices_and_locked_nodes_loads_cleanly_as_v3() {
+    let base = std::env::temp_dir().join(format!("ambervein_canvas_v2_compat_{}", Uuid::new_v4()));
     let repo = base.join("repo");
     fs::create_dir_all(repo.join(".ambervein")).unwrap();
     fs::create_dir_all(repo.join("crates")).unwrap();
-    fs::create_dir_all(repo.join("docs")).unwrap();
-    fs::create_dir_all(repo.join("dest")).unwrap();
     fs::write(repo.join("crates/precious.rs"), "pub fn keep_me() {}\n").unwrap();
 
-    // Seed a malicious `.ambervein/` with a crafted `AddNode` virtual node escaping outside repo
-    let outside_target = base.join("escaped_evil.txt");
     fs::write(
         repo.join(".ambervein/schema.json"),
         r#"{"schema_version":2,"format":"ambervein-git-v1"}"#,
@@ -2653,52 +2544,23 @@ fn confirm_change_blocks_add_traversal_and_symlink_delete_or_move_dereference() 
     .unwrap();
     fs::write(
         repo.join(".ambervein/project.json"),
-        r#"{"id":"canvas_sec","name":"CanvasSec","template_id":"software_dev","description":"","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z","ignore_patterns":[".ambervein"],"custom_fields":{}}"#,
+        r#"{"id":"canvas_v2","name":"CanvasV2","template_id":"software_dev","description":"","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z","ignore_patterns":[".ambervein"],"custom_fields":{}}"#,
     )
     .unwrap();
     let canvas_json = serde_json::json!({
-        "virtual_nodes": [
-            {
-                "id": "docs/evil",
-                "parent_path": "docs",
-                "name": "../../escaped_evil.txt",
-                "display_name": null,
-                "is_dir": false,
-                "created_at": "2026-01-01T00:00:00Z"
-            },
-            {
-                "id": "docs/abs_evil",
-                "parent_path": "docs",
-                "name": outside_target.to_string_lossy(),
-                "display_name": null,
-                "is_dir": false,
-                "created_at": "2026-01-01T00:00:00Z"
-            }
-        ],
-        "change_notices": [
-            {
-                "id": "chg-rel-escape",
-                "action": "add_node",
-                "status": "pending_human",
-                "actor": "agent",
-                "node_path": "docs/evil",
-                "from_parent": "docs",
-                "to_parent": "docs",
-                "summary": "evil relative escape",
-                "created_at": "2026-01-01T00:00:00Z"
-            },
-            {
-                "id": "chg-abs-escape",
-                "action": "add_node",
-                "status": "pending_human",
-                "actor": "agent",
-                "node_path": "docs/abs_evil",
-                "from_parent": "docs",
-                "to_parent": "docs",
-                "summary": "evil absolute escape",
-                "created_at": "2026-01-01T00:00:00Z"
-            }
-        ]
+        "human_locked_nodes": ["crates/precious.rs"],
+        "change_notices": [{
+            "id": "chg-legacy",
+            "action": "delete_node",
+            "status": "pending_human",
+            "actor": "agent",
+            "node_path": "crates/precious.rs",
+            "from_parent": "crates",
+            "to_parent": "",
+            "summary": "legacy",
+            "created_at": "2026-01-01T00:00:00Z"
+        }],
+        "node_aliases": { "crates/precious.rs": "Core" }
     });
     fs::write(
         repo.join(".ambervein/canvas.json"),
@@ -2709,71 +2571,23 @@ fn confirm_change_blocks_add_traversal_and_symlink_delete_or_move_dereference() 
     let store = ProjectStore::open(base.join("store.json")).unwrap();
     let proj = store
         .create_project(
-            "CanvasSec".to_string(),
+            "CanvasV2".to_string(),
             repo.to_string_lossy().to_string(),
             "software_dev".to_string(),
             String::new(),
         )
         .unwrap();
-
-    // 1. Both relative traversal and absolute path `vn.name` MUST be rejected
-    assert!(
-        store.confirm_change(&proj.id, "chg-rel-escape", true).is_err(),
-        "AddNode with '../' in vn.name must be rejected"
+    assert_eq!(
+        proj.node_aliases.get("crates/precious.rs").map(String::as_str),
+        Some("Core")
     );
-    assert!(
-        store.confirm_change(&proj.id, "chg-abs-escape", true).is_err(),
-        "AddNode with absolute vn.name must be rejected"
-    );
-    assert!(
-        !outside_target.exists(),
-        "outside target file must NEVER be created"
-    );
-
-    // 2. DeleteNode / MoveNode on a symlink or Windows NTFS junction pointing to `crates/`
-    //    must NEVER delete or move the real `crates/` directory!
-    let link_path = repo.join("docs/link_to_crates");
-    #[cfg(unix)]
-    let link_created = std::os::unix::fs::symlink(repo.join("crates"), &link_path).is_ok();
-    #[cfg(windows)]
-    let link_created = std::process::Command::new("cmd")
-        .args([
-            "/C",
-            "mklink",
-            "/J",
-            &link_path.to_string_lossy(),
-            &repo.join("crates").to_string_lossy(),
-        ])
-        .status()
-        .is_ok_and(|s| s.success());
-
-    if link_created {
-        let mv_notice = store
-            .move_node_logical(&proj.id, "docs/link_to_crates", "dest", ChangeActor::Human, None)
-            .unwrap();
-        assert!(
-            store.confirm_change(&proj.id, &mv_notice.id, true).is_err(),
-            "MoveNode apply_to_disk must refuse moving symlink/junction"
-        );
-        assert!(
-            repo.join("crates/precious.rs").is_file(),
-            "real crates/ directory must remain untouched after MoveNode rejection"
-        );
-        store.revert_change(&proj.id, &mv_notice.id).unwrap();
-
-        let del_notice = store
-            .delete_canvas_node(&proj.id, "docs/link_to_crates", ChangeActor::Human)
-            .unwrap();
-        store.confirm_change(&proj.id, &del_notice.id, true).unwrap();
-        assert!(
-            repo.join("crates/precious.rs").is_file(),
-            "DeleteNode on symlink/junction must NEVER recursively delete target crates/ directory"
-        );
-        assert!(
-            fs::symlink_metadata(&link_path).is_err(),
-            "DeleteNode must remove only the symlink/junction itself"
-        );
-    }
+    // Persisting rewrites schema.json to v3 and strips legacy keys cleanly
+    store.set_node_note(&proj.id, "crates/precious.rs", "alive".into()).unwrap();
+    let schema_raw = fs::read_to_string(repo.join(".ambervein/schema.json")).unwrap();
+    assert!(schema_raw.contains("\"schema_version\": 3"));
+    let canvas_raw = fs::read_to_string(repo.join(".ambervein/canvas.json")).unwrap();
+    assert!(!canvas_raw.contains("human_locked_nodes"));
+    assert!(!canvas_raw.contains("change_notices"));
 
     let _ = fs::remove_dir_all(&base);
 }
@@ -3031,6 +2845,306 @@ fn store_recovers_cleanly_from_poisoned_mutex_and_review_promotion_captures_head
     assert!(store.state.is_poisoned());
     let recovered = store.get_project(&proj.id).unwrap();
     assert_eq!(recovered.id, proj.id);
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn git_sync_writes_by_project_name_persist_to_ambervein_dir_and_survive_reopen() {
+    let tmp = std::env::temp_dir().join(format!("ambervein_p0_name_persist_{}", Uuid::new_v4()));
+    let repo = tmp.join("repo");
+    fs::create_dir_all(repo.join("src")).unwrap();
+    fs::write(repo.join("src/main.rs"), "fn main() {}\n").unwrap();
+
+    let store_path = tmp.join("store.json");
+    let store = ProjectStore::open(&store_path).unwrap();
+    let proj = store
+        .create_project(
+            "FriendlyNameOnly".into(),
+            repo.to_string_lossy().into(),
+            "software_dev".into(),
+            String::new(),
+        )
+        .unwrap();
+    assert_ne!(proj.id, proj.name);
+    store.set_git_sync(&proj.id, true).unwrap();
+
+    // Call write paths using `proj.name` (NOT `proj.id`), mirroring MCP/CLI usage
+    let td = store
+        .add_todo(
+            &proj.name,
+            "Named Todo".into(),
+            Some("src/main.rs".into()),
+            None,
+            TodoPriority::High,
+            "QA".into(),
+            None,
+            None,
+            vec!["p0".into()],
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+    let rev = store
+        .add_review(
+            &proj.name,
+            "Named Review".into(),
+            None,
+            None,
+            vec!["QA".into()],
+            "Body".into(),
+            ReviewDecision::Approved,
+            ReviewLifecycle::Final,
+            None,
+            vec![],
+            None,
+        )
+        .unwrap();
+    let st = store
+        .upsert_stage(
+            &proj.name,
+            None,
+            Some("Named Stage".into()),
+            Some(crate::StageStatus::InProgress),
+            None,
+            Some(50),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+    store
+        .set_node_note_for_actor(&proj.name, "src/main.rs", "Note via name".into(), ChangeActor::Agent)
+        .unwrap();
+
+    // Verify `.ambervein/` files on disk actually received all 4 writes (not skipped!)
+    let todos_disk = fs::read_to_string(repo.join(".ambervein/todos.json")).unwrap();
+    let reviews_disk = fs::read_to_string(repo.join(".ambervein/reviews.json")).unwrap();
+    let stages_disk = fs::read_to_string(repo.join(".ambervein/stages.json")).unwrap();
+    let canvas_disk = fs::read_to_string(repo.join(".ambervein/canvas.json")).unwrap();
+    assert!(todos_disk.contains(&td.id), "todos.json missing write via project name");
+    assert!(reviews_disk.contains(&rev.id), "reviews.json missing write via project name");
+    assert!(stages_disk.contains(&st.id), "stages.json missing write via project name");
+    assert!(canvas_disk.contains("Note via name"), "canvas.json missing write via project name");
+
+    // Reopen fresh store from disk -> `.ambervein/` reload must preserve everything
+    let reopened = ProjectStore::open(&store_path).unwrap();
+    let p2 = reopened.get_project(&proj.name).unwrap();
+    assert!(p2.todos.iter().any(|t| t.id == td.id));
+    assert!(p2.reviews.iter().any(|r| r.id == rev.id));
+    assert!(p2.stages.iter().any(|s| s.id == st.id));
+    assert_eq!(
+        p2.node_notes.get("src/main.rs").map(String::as_str),
+        Some("Note via name")
+    );
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn agent_node_link_mutations_never_auto_resync_ide_files() {
+    use crate::models::{IdeGitMode, IdeSyncConfig, IdeSyncTarget};
+    let tmp = std::env::temp_dir().join(format!("av_agent_link_ide_{}", Uuid::new_v4()));
+    let repo = tmp.join("repo");
+    fs::create_dir_all(repo.join("src")).unwrap();
+    fs::write(repo.join("src/a.rs"), "pub fn a() {}\n").unwrap();
+    fs::write(repo.join("src/b.rs"), "pub fn b() {}\n").unwrap();
+
+    let store = ProjectStore::open(tmp.join("store.json")).unwrap();
+    let p = store
+        .create_project(
+            "LinkIdeIso".into(),
+            repo.to_string_lossy().into(),
+            "software_dev".into(),
+            String::new(),
+        )
+        .unwrap();
+
+    let cfg = IdeSyncConfig {
+        enabled: true,
+        targets: vec![IdeSyncTarget::ClaudeMd],
+        include_pending: false,
+        include_logic_map: true,
+        git_mode: IdeGitMode::TeamShared,
+        last_synced_at: None,
+        last_fingerprint: None,
+    };
+    let _ = store
+        .sync_ide_guardrails(&p.id, Some(cfg), ChangeActor::Human)
+        .unwrap();
+    let claude_path = repo.join("CLAUDE.md");
+    let before = fs::read_to_string(&claude_path).unwrap_or_default();
+
+    // Agent add/update/delete node link MUST NOT rewrite CLAUDE.md
+    let link = store
+        .add_node_link_for_actor(
+            &p.id,
+            "src/a.rs",
+            "src/b.rs",
+            "agent-link".into(),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            ChangeActor::Agent,
+        )
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(&claude_path).unwrap_or_default(),
+        before,
+        "Agent add_node_link_for_actor must not auto-resync IDE rules"
+    );
+
+    store
+        .update_node_link_for_actor(
+            &p.id,
+            &link.id,
+            Some("agent-link-v2".into()),
+            None,
+            None,
+            None,
+            None,
+            false,
+            None,
+            None,
+            None,
+            None,
+            None,
+            ChangeActor::Agent,
+        )
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(&claude_path).unwrap_or_default(),
+        before,
+        "Agent update_node_link_for_actor must not auto-resync IDE rules"
+    );
+
+    store
+        .delete_node_link(&p.id, &link.id, ChangeActor::Agent)
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(&claude_path).unwrap_or_default(),
+        before,
+        "Agent delete_node_link must not auto-resync IDE rules"
+    );
+
+    // Human add_node_link DOES auto-resync when include_logic_map is enabled
+    let _ = store
+        .add_node_link(
+            &p.id,
+            "src/a.rs",
+            "src/b.rs",
+            "human-link".into(),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+    let after_human = fs::read_to_string(&claude_path).unwrap_or_default();
+    assert!(
+        after_human.contains("human-link"),
+        "Human add_node_link should still auto-resync logic map to CLAUDE.md"
+    );
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn deleting_virtual_node_cleans_aliases_and_metadata_without_hygiene_orphans() {
+    let tmp = std::env::temp_dir().join(format!("av_virtual_cleanup_{}", Uuid::new_v4()));
+    let repo = tmp.join("repo");
+    fs::create_dir_all(repo.join("src")).unwrap();
+    fs::write(repo.join("src/main.rs"), "fn main() {}\n").unwrap();
+
+    let store = ProjectStore::open(tmp.join("store.json")).unwrap();
+    let p = store
+        .create_project(
+            "VirtualCleanup".into(),
+            repo.to_string_lossy().into(),
+            "software_dev".into(),
+            String::new(),
+        )
+        .unwrap();
+
+    let vn = store
+        .add_canvas_node(
+            &p.id,
+            "src",
+            "planned_gate.rs",
+            Some("Old Ghost Alias".into()),
+            false,
+            Some(crate::models::NodeRole::Blocker),
+            ChangeActor::Human,
+        )
+        .unwrap();
+    assert_eq!(vn.id, "src/planned_gate.rs");
+
+    store
+        .set_node_note_for_actor(&p.id, &vn.id, "temp note".into(), ChangeActor::Human)
+        .unwrap();
+    store
+        .set_node_color_for_actor(&p.id, &vn.id, Some("#ef4444".into()), ChangeActor::Human)
+        .unwrap();
+    store
+        .set_node_triage(&p.id, &vn.id, Some("keep".into()))
+        .unwrap();
+    store
+        .reorder_children(
+            &p.id,
+            "src",
+            vec![vn.id.clone(), "src/main.rs".into()],
+            ChangeActor::Human,
+        )
+        .unwrap();
+
+    // Deleting virtual node must wipe companion metadata so hygiene stays clean and ghost aliases never resurrect
+    store
+        .delete_canvas_node(&p.id, &vn.id, ChangeActor::Human)
+        .unwrap();
+
+    let after = store.get_project(&p.id).unwrap();
+    assert!(!after.virtual_nodes.iter().any(|v| v.id == vn.id));
+    assert!(!after.node_aliases.contains_key(&vn.id));
+    assert!(!after.node_notes.contains_key(&vn.id));
+    assert!(!after.node_colors.contains_key(&vn.id));
+    assert!(!after.node_triage.contains_key(&vn.id));
+    assert!(!after.node_roles.contains_key(&vn.id));
+    assert_eq!(
+        after.node_orders.get("src"),
+        Some(&vec!["src/main.rs".to_string()])
+    );
+
+    let hygiene = crate::hygiene::audit_project_hygiene(&after);
+    assert_eq!(
+        hygiene.summary.total_issues, 0,
+        "Expected 0 hygiene issues after deleting virtual node, got: {:?}",
+        hygiene.issues
+    );
+
+    // Recreating same virtual path without display_name must NOT resurrect the deleted alias
+    let recreated = store
+        .add_canvas_node(
+            &p.id,
+            "src",
+            "planned_gate.rs",
+            None,
+            false,
+            None,
+            ChangeActor::Human,
+        )
+        .unwrap();
+    assert_eq!(recreated.display_name, None);
+    let after_recreate = store.get_project(&p.id).unwrap();
+    assert!(!after_recreate.node_aliases.contains_key(&recreated.id));
 
     let _ = fs::remove_dir_all(&tmp);
 }

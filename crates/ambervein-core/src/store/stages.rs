@@ -65,7 +65,8 @@ impl ProjectStore {
             st
         };
         p.updated_at = Utc::now().to_rfc3339();
-        self.persist_for_project(&mut guard, project_id)?;
+        let persisted_project_id = p.id.clone();
+        self.persist_for_project_by_id(&mut guard, &persisted_project_id)?;
         Ok(result)
     }
 
@@ -89,7 +90,8 @@ impl ProjectStore {
             }
         }
         p.updated_at = Utc::now().to_rfc3339();
-        self.persist_for_project(&mut guard, project_id)?;
+        let persisted_project_id = p.id.clone();
+        self.persist_for_project_by_id(&mut guard, &persisted_project_id)?;
         Ok(())
     }
 }

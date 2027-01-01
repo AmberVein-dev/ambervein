@@ -1,6 +1,6 @@
 # AmberVein Architecture
 
-**AmberVein** is a local-first engineering governance engine and AI coding workbench built around an **Anti-Placebo Dual-Layer Trust Model**: AI agents draft high-signal semantic maps (`CausalVein`), humans lock load-bearing invariants (`ArchGuardrail`, `human_locked_nodes`), and a deterministic, zero-network Rust engine verifies every path, symbol, diff violation, and downstream impact radius at **zero LLM token cost**.
+**AmberVein** is a local-first engineering governance engine and AI coding workbench built around an **Anti-Placebo Dual-Layer Trust Model**: AI agents draft high-signal semantic maps (`CausalVein`), humans lock load-bearing invariants (`human_locked` `ArchGuardrail` — the sole human lock across AmberVein), and a deterministic, zero-network Rust engine verifies every path, symbol, diff violation, and downstream impact radius at **zero LLM token cost**.
 
 This document describes the architecture of the open-source Rust core (`ambervein-core`), the CLI and 20-tool MCP server (`ambervein-cli`), and the Git-native `.ambervein/` storage format (`ambervein-git-v1`).
 
@@ -67,21 +67,22 @@ flowchart TB
 
 | Module(s) | Responsibility |
 | :--- | :--- |
-| `models.rs`, `dto.rs` | Canonical domain types (`Project`, `TodoItem`, `BusinessStage`, `ReviewRecord`, `ArchGuardrail`, `CausalVein`, `NodeLink`, `SubCanvas`, `IdeSyncConfig`), `CURRENT_SCHEMA_VERSION = 2`, and cross-end request DTOs. |
-| `store.rs`, `store/*.rs` | `ProjectStore` state container split by domain (`projects`, `stages`, `todos`, `reviews`, `canvas`, `guardrails`, `veins`), hot-reload on external edits, rollback-on-failure persistence, and atomic CAS Mission Board claiming (`list_claimable` / `claim` / `release`). |
-| `storage_lock.rs`, `migrations.rs` | Cross-process OS advisory locking (`File::lock` / `lock_shared` — `LockFileEx` on Windows, `flock` on Unix; requires Rust 1.89+) and schema backup/migration chain. |
+| `models.rs`, `dto.rs` | Canonical domain types (`Project`, `TodoItem`, `BusinessStage`, `ReviewRecord`, `ArchGuardrail`, `CausalVein`, `NodeLink`, `SubCanvas`, `IdeSyncConfig`), `CURRENT_SCHEMA_VERSION = 3`, and cross-end request DTOs. |
+| `store.rs`, `store/*.rs` | `ProjectStore` state container split by domain (`projects`, `stages`, `todos`, `reviews`, `canvas`, `guardrails`, `guardrail_inbox`, `veins`), compile-time `HumanApprovalSeal`, hot-reload on external edits, rollback-on-failure persistence, and atomic CAS Mission Board claiming (`list_claimable` / `claim` / `release`). |
+| `storage_lock.rs`, `migrations.rs`, `runtime_paths.rs` | Cross-process OS advisory locking (`File::lock` / `lock_shared` — `LockFileEx` on Windows, `flock` on Unix; requires Rust 1.89+), Schema `v2 -> v3` backup migration chain, and OS-isolated `runtime_state_dir()` / `runtime_cache_dir()`. |
 | `git_store.rs` | Deterministic 8-file `.ambervein/` collaborative serializer/deserializer and pure in-memory historical blob parser (`parse_project_from_git_store_blobs`). |
-| `scanner.rs`, `aliases.rs`, `templates.rs`, `version.rs`, `assets.rs`, `office.rs` | Read-only bounded directory scanning, path validation (`validate_rel_path`, `resolve_node_path`), `is_path_locked`, natural sorting & version-group parsing (`natural_cmp`, `parse_version_info`), EN/ZH locale-aware aliases & templates, and bounded file/Office previews. |
+| `scanner.rs`, `source_lex.rs`, `aliases.rs`, `templates.rs`, `version.rs`, `assets.rs`, `office.rs` | Read-only bounded directory scanning, path validation (`validate_rel_path`, `resolve_node_path`), comment/string-stripped byte lexer (`source_lex.rs`), natural sorting & version-group parsing (`natural_cmp`, `parse_version_info`), EN/ZH locale-aware aliases & templates, and bounded file/Office previews. |
+| `neural/*.rs` | Zero-token, zero-float `u128` Day-0 offline Agent Context Graph (static imports + focused Git co-change `cos >= 0.40` + 90-day rework hotspots), lock-free SWR cache (`hist-*` / `wt-*`), and Attention-Native `@AV-SLICE v1` projection (`project_neural_slice`). |
 | `git_ops.rs`, `git_ops/*.rs`, `git_semantic.rs` | Single controlled Git subprocess gateway (`make_git_cmd`) + submodules (`cmd`, `workspace`, `hunks`, `staging`, `checkpoints`, `time_machine`) and semantic commit / node timeline helpers. |
-| `guardrails.rs`, `guardrails_audit.rs`, `guardrails_discover.rs`, `guardrails_compiler.rs` | Zero-token guardrail freshness evaluation, 4-level Git diff audit engine (L1–L4), bounded cold-start static anchor pre-screener (`discover`), and Compile-to-IDE rule generator. |
-| `veins.rs` | Declarative `CausalVein` validation, `path#symbol` liveness, L1/L2 card rendering, fast zero-scan path matching (`match_veins_for_paths`), and deterministic 1–2 hop downstream impact radius (`compute_impact_radius`). |
-| `hygiene.rs` | 4-source anti-spam Doc-Drift Radar (`detect_doc_drift`), project hygiene diagnostics (`doctor`), orphan logical metadata pruning (`purge_orphans`), and read-only Hook template generators. |
+| `guardrails.rs`, `guardrails_audit.rs`, `guardrails_discover.rs`, `guardrails_compiler/*.rs` | Zero-token guardrail freshness evaluation, 4-level Git diff audit engine (L1–L4), bounded cold-start static anchor pre-screener (`discover`), and Compile-to-IDE rule generator. |
+| `veins.rs`, `bace.rs`, `auto_subtitle.rs`, `vein_coverage.rs` | Declarative `CausalVein` validation, `path#symbol` liveness, BACE-Lite zero-token `[DRIFT?]` anchors, zero-token leaf auto-subtitles, L1/L2 card rendering, fast zero-scan path matching (`match_veins_for_paths`), and deterministic 1–2 hop downstream impact radius (`compute_impact_radius`). |
+| `hygiene/*.rs`, `hygiene/doctor_lite.rs`, `hygiene/doc_l0/*.rs` | 4-source anti-spam Doc-Drift Radar (`detect_doc_drift`), L0 deterministic doc facts, read-only `doctor_lite` with canonical token budget checks (`4,000 / 1,500 / 1,000`), orphan logical metadata pruning (`purge_orphans`), and read-only Hook template generators. |
 | `mcp_runtime.rs` | Local `ambervein-cli` discovery, standard MCP JSON / host preset builders, stdio `initialize` + `tools/list` handshake probe, and compact collaboration rule templates. |
 
 ### `crates/ambervein-cli` (Binary Crate · Apache-2.0)
 
-- **`src/main.rs`**: Clap v4 CLI exposing 12 top-level command groups: `mcp`, `project`, `todo`, `stage`, `review`, `node`, `link`, `sub-canvas`, `change`, `git`, `guardrail`, and `vein`, with global `--store <PATH>` and `--json` flags.
-- **`src/mcp.rs`**: Stateful newline-delimited JSON-RPC 2.0 stdio server (`protocolVersion: "2024-11-05"`, `serverInfo.name: "ambervein-mcp"`) exposing **20 tools** with automatic client-aware guardrail deduplication (`guardrails_deduped`) when the host's synced IDE rule file already holds fresh rules.
+- **`src/main.rs` + `src/cmd/*.rs`**: Clap v4 CLI exposing top-level command groups (`mcp`, `project`, `todo`, `stage`, `review`, `node`, `link`, `sub-canvas`, `git`, `guardrail`, `vein`, `neural`), with global `--store <PATH>` and `--json` flags.
+- **`src/mcp/*.rs`**: Stateful newline-delimited JSON-RPC 2.0 stdio server (`protocolVersion: "2024-11-05"`, `serverInfo.name: "ambervein-mcp"`) exposing an ultra-slim **8-tool domain surface** (`project`, `vein`, `guardrail`, `git`, `todo`, `review`, `canvas`, `stage`; `9,540 B <= 10.5 KB`, zero bare `object` schemas) with strict `ChangeActor::Agent` isolation and automatic client-aware guardrail deduplication (`guardrails_deduped`).
 
 ---
 
@@ -103,7 +104,7 @@ flowchart LR
     end
 
     subgraph LocalLayer["Machine-Local Store"]
-        JSON["ambervein_store.json<br/>(schema_version: 2, local root_paths)"]
+        JSON["ambervein_store.json<br/>(schema_version: 3, local root_paths)"]
     end
 
     subgraph GitLayer["Optional Git-Native Layer (repo_root/.ambervein/)"]
@@ -147,12 +148,12 @@ When Git-native sync is enabled (`ambervein-cli project git-sync <project> --ena
 
 | File | Contents & Determinism Guarantees |
 | :--- | :--- |
-| `schema.json` | `{"schema_version": 2, "format": "ambervein-git-v1"}` — rejects loading stores created by newer incompatible schemas. |
+| `schema.json` | `{"schema_version": 3, "format": "ambervein-git-v1"}` — rejects loading stores created by newer incompatible schemas. |
 | `project.json` | Portable metadata (`id`, `name`, `template_id`, `description`, `ignore_patterns`, `BTreeMap`-sorted `custom_fields`, `alias_language`). **`root_path` is deliberately omitted** so every collaborator binds their own local checkout path. |
 | `stages.json` | Business stages (`BusinessStage[]`). |
 | `todos.json` | Kanban & Mission Board tasks (`TodoItem[]`, including optional `related_docs`, `verification_matrix`, `review_pins`, `evidences`, and claim fields). |
 | `reviews.json` | Living plans (`lifecycle: "plan"`) and finalized review records (`lifecycle: "final"`). |
-| `canvas.json` | Semantic overlay (`node_aliases`, `node_notes`, `node_orders`, `node_links`, `human_locked_nodes`, `virtual_nodes`, `hidden_nodes`, `sub_canvases`, etc.), serialized via `BTreeMap` for sorted keys and minimal Git diffs. |
+| `canvas.json` | Semantic overlay (`node_aliases`, `node_notes`, `node_orders`, `node_links`, `virtual_nodes`, `hidden_nodes`, `sub_canvases`, etc.), serialized via `BTreeMap` for sorted keys and minimal Git diffs. |
 | `guardrails.json` | Bundled `{ guardrails, changelog, ide_sync }` (also backward-compatible with legacy bare `ArchGuardrail[]` arrays). **`ide_sync.enabled` and local sync timestamps are strictly machine-local and never inherited from Git** — importing or hot-reloading `.ambervein/guardrails.json` never silently activates IDE file writes on disk. |
 | `veins.json` | Declarative `CausalVein[]` blueprints. |
 | `.gitignore` | Auto-maintained to ignore `.lock` and `*.tmp` inside `.ambervein/`. |

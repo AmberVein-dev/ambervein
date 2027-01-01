@@ -3,7 +3,7 @@ use super::cmd::{
     GIT_CMD_TIMEOUT,
 };
 use super::hunks::parse_unified_diff_hunks;
-use super::workspace::{is_git_binary_diff, parse_porcelain_v2_z};
+use super::workspace::{is_git_binary_diff, parse_name_status_z, parse_porcelain_v2_z};
 use super::*;
 use crate::models::{
     ArchGuardrail, GuardrailOrigin, LinkKind, NodeRole, Project, StageStatus, TodoStatus,
@@ -14,7 +14,7 @@ use std::fs::{self, File};
 use std::path::Path;
 use uuid::Uuid;
 
-fn dummy_project(root: &Path, locked: Vec<String>) -> Project {
+fn dummy_project(root: &Path, _locked: Vec<String>) -> Project {
     Project {
         id: "test".to_string(),
         name: "Test".to_string(),
@@ -33,8 +33,6 @@ fn dummy_project(root: &Path, locked: Vec<String>) -> Project {
         custom_fields: HashMap::new(),
         node_parent_overrides: HashMap::new(),
         node_orders: HashMap::new(),
-        human_locked_nodes: locked,
-        change_notices: vec![],
         node_aliases: HashMap::new(),
         virtual_nodes: vec![],
         hidden_nodes: vec![],
@@ -65,7 +63,7 @@ fn run_git(dir: &Path, args: &[&str]) {
 }
 
 #[test]
-fn parse_porcelain_v2_aggregates_dirs_and_locked_violations() {
+fn parse_porcelain_v2_aggregates_dirs_and_statuses() {
     let sample = concat!(
         "# branch.oid 0123456789abcdef0123456789abcdef01234567\0",
         "# branch.head main\0",
@@ -77,9 +75,8 @@ fn parse_porcelain_v2_aggregates_dirs_and_locked_violations() {
     );
     let mut numstats = HashMap::new();
     numstats.insert("crates/core/src/lib.rs".to_string(), (Some(10), Some(2)));
-    let locked = vec!["crates/core".to_string()];
 
-    let parsed = parse_porcelain_v2_z(sample, "", &numstats, &locked);
+    let parsed = parse_porcelain_v2_z(sample, "", &numstats);
 
     assert_eq!(parsed.branch.as_deref(), Some("main"));
     assert_eq!(parsed.head_short.as_deref(), Some("0123456"));
@@ -94,7 +91,80 @@ fn parse_porcelain_v2_aggregates_dirs_and_locked_violations() {
     assert_eq!(parsed.dir_counts.get("crates/core"), Some(&2));
     assert_eq!(parsed.dir_counts.get("crates"), Some(&2));
     assert_eq!(parsed.dir_counts.get("docs"), Some(&1));
-    assert_eq!(parsed.locked_violations.len(), 2);
+}
+
+#[test]
+fn parse_porcelain_v2_and_name_status_rename_copy_and_cross_prefix_boundaries() {
+    // 1) Porcelain v2 `-z` with sub-project prefix `sub`:
+    //    - Same-prefix rename: `sub/src/locked_a.rs` -> `sub/src/moved_b.rs` (preserves old_path)
+    //    - Cross-prefix move-out: `sub/src/exported.rs` -> `other/exported.rs` (emits Deleted on `src/exported.rs`, old_path = None)
+    //    - Cross-prefix move-in: `other/incoming.rs` -> `sub/src/incoming.rs` (old_path = None)
+    //    - Copy record `2 C.`: `sub/src/orig.rs` -> `sub/src/copied.rs` (Added, old_path = None — never misreported as rename)
+    let porcelain = concat!(
+        "# branch.oid 0123456789abcdef0123456789abcdef01234567\0",
+        "# branch.head main\0",
+        "2 R. N... 100644 100644 100644 aaa bbb R100 sub/src/moved_b.rs\0sub/src/locked_a.rs\0",
+        "2 R. N... 100644 100644 100644 aaa bbb R100 other/exported.rs\0sub/src/exported.rs\0",
+        "2 R. N... 100644 100644 100644 aaa bbb R100 sub/src/incoming.rs\0other/incoming.rs\0",
+        "2 C. N... 100644 100644 100644 aaa bbb C100 sub/src/copied.rs\0sub/src/orig.rs\0"
+    );
+    let numstats = HashMap::new();
+
+    let parsed = parse_porcelain_v2_z(porcelain, "sub/", &numstats);
+    assert_eq!(parsed.files.len(), 4);
+
+    let same_prefix = parsed
+        .files
+        .iter()
+        .find(|f| f.path == "src/moved_b.rs")
+        .expect("same-prefix rename must be recorded");
+    assert_eq!(same_prefix.kind, GitFileKind::Renamed);
+    assert_eq!(same_prefix.old_path.as_deref(), Some("src/locked_a.rs"));
+
+    let moved_out = parsed
+        .files
+        .iter()
+        .find(|f| f.path == "src/exported.rs")
+        .expect("cross-prefix move-out must emit Deleted on old local path");
+    assert_eq!(moved_out.kind, GitFileKind::Deleted);
+    assert_eq!(moved_out.old_path, None);
+
+    let moved_in = parsed
+        .files
+        .iter()
+        .find(|f| f.path == "src/incoming.rs")
+        .expect("cross-prefix move-in must keep new local path");
+    assert_eq!(moved_in.old_path, None);
+
+    let copied = parsed
+        .files
+        .iter()
+        .find(|f| f.path == "src/copied.rs")
+        .expect("copy record must be recorded");
+    assert_eq!(copied.kind, GitFileKind::Added);
+    assert_eq!(copied.old_path, None);
+
+    // 2) `git diff --name-status -z` with sub-project prefix `sub` (R100 old\0new\0, C100 old\0new\0)
+    let name_status = concat!(
+        "R100\0sub/src/a.rs\0sub/src/b.rs\0",
+        "R100\0sub/src/gone.rs\0other/gone.rs\0",
+        "R100\0other/arrived.rs\0sub/src/arrived.rs\0",
+        "C100\0sub/src/base.rs\0sub/src/dup.rs\0"
+    );
+    let entries = parse_name_status_z(name_status, "sub/");
+    assert_eq!(
+        entries,
+        vec![
+            (
+                "src/b.rs".to_string(),
+                GitFileKind::Renamed,
+                Some("src/a.rs".to_string())
+            ),
+            ("src/gone.rs".to_string(), GitFileKind::Deleted, None),
+            ("src/arrived.rs".to_string(), GitFileKind::Added, None),
+            ("src/dup.rs".to_string(), GitFileKind::Added, None),
+        ]
+    );
 }
 
 #[test]
@@ -177,8 +247,6 @@ fn real_git_repo_edge_cases_unicode_spaces_git_rm_git_add_dir_and_subdir() {
     let snap = inspect_git_workspace(&sub_proj);
     assert!(snap.is_git_repo);
     assert_eq!(snap.files.len(), 5);
-    assert!(snap.locked_violations.contains(&"src/main.rs".to_string()));
-    assert!(snap.locked_violations.contains(&"to_delete.rs".to_string()));
 
     // `detect_git_summary` matches `inspect_git_workspace` count
     let (sum_branch, sum_dirty) = detect_git_summary(&tmp.join("subproj"));
@@ -493,7 +561,6 @@ fn anti_overreaction_l3_file_advisory_and_precision_hunk_risks() {
             forbidden_patterns: vec![],
             origin: GuardrailOrigin::HumanLocked,
             supersedes: vec![],
-            retire_proposal: None,
             created_at: "2026-01-01T00:00:00Z".to_string(),
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         },
@@ -509,7 +576,6 @@ fn anti_overreaction_l3_file_advisory_and_precision_hunk_risks() {
             forbidden_patterns: vec!["window.alert(".to_string()],
             origin: GuardrailOrigin::HumanLocked,
             supersedes: vec![],
-            retire_proposal: None,
             created_at: "2026-01-01T00:00:00Z".to_string(),
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         },
@@ -1440,7 +1506,7 @@ fn checkpoint_create_identity_precheck_unborn_scope_and_comment_char_roundtrip()
 }
 
 #[test]
-fn stage_unstage_handles_normal_unborn_deleted_and_locked_violations() {
+fn stage_unstage_handles_normal_unborn_and_deleted() {
     let tmp = std::env::temp_dir().join(format!("av_git_stage_{}", Uuid::new_v4()));
     fs::create_dir_all(tmp.join("src")).unwrap();
     run_git(&tmp, &["init"]);
@@ -1462,7 +1528,6 @@ fn stage_unstage_handles_normal_unborn_deleted_and_locked_violations() {
     .unwrap();
     assert!(st1.staged);
     assert!(!st1.blocked_by_large_files);
-    assert_eq!(st1.locked_violations, vec!["src/locked.rs".to_string()]);
     let ws1 = st1.workspace.unwrap();
     assert!(ws1.files.iter().any(|f| f.path == "src/locked.rs" && f.staged));
     assert!(ws1.files.iter().any(|f| f.path == "src/normal.rs" && f.staged));

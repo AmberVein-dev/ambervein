@@ -6,12 +6,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Planned (`v1.0.x` / `v1.1`)
-- Automated multi-host Benchmark Runner + static `AGENTS.md` 3-way baseline comparison (`v1.0.1`).
-- Modular splitting of large CLI/core source files (`mcp.rs`, `main.rs`, `hygiene.rs`, `guardrails_compiler.rs`) with expanded CLI/MCP contract tests (`v1.0.1`).
-- Comment-stripping pass in `symbol_exists_in_text` to eliminate comment-ghost false-alive detections (`v1.0.1`).
-- Compact MCP tool profile (`ambervein-cli mcp --profile compact`) for eager full-schema MCP hosts (`v1.1`).
-- Git co-change heatmaps in `guardrail discover`, 30-second guardrail proposal inbox, zero-token `[DRIFT?]` semantic radar, vein hygiene budgets, and read-only multi-worktree radar (`v1.1+`).
+### Planned (`v1.1.5+` / `v1.2+`)
+- Read-only M4a multi-worktree collision radar (`HardConflict` / `SameFileOverlap`, free single-repo).
+- Windows Authenticode installer code signing & Flash-tier T3 static-import cue softening.
+- Local Safety Airbag (`v1.2+`): one-click green checkpoint rollback with migration/DB protection.
+
+---
+
+## [1.1.0] - 2027-01-01
+
+Major **Human-AI Cockpit & Zero-Cold-Start Day-0** release of **AmberVein** — shrinking MCP wire overhead by 71% (20 → 8 tools), unifying protection around a single `human_locked` lock (`Schema v3`), adding a `<15ms` offline Agent Context Graph that saves ~18% tokens on Day-0 with zero hand-written docs, and placing three white-box "Understand AI" windows at the center of the desktop workbench.
+
+### Added — Open-Source Core & CLI / MCP (`Apache-2.0`)
+- **Day-0 Offline Agent Context Graph (`crates/ambervein-core/src/neural/`)**:
+  - Zero-token, zero-float `u128` offline indexing (`ambervein-cli neural build [--repo <path>]`) combining static imports (`source_lex.rs`), focused Git co-change (`cos >= 0.40`), and 90-day non-test rework hotspots — stored strictly in OS-isolated `runtime_cache_dir()` with lock-free SWR fallback (`hist-*` / `wt-*`) and `<15ms` `PreToolUse` hook hot paths.
+  - Attention-Native `@AV-SLICE v1` projection (`project_neural_slice`) with Recency-Last ordering (`[SYNAPSE|SOFT]` → `[VEIN|INTENT]` → `[PAIN|WARN]` → `[LAW|MUST]`), 65.5%–78.2% silence gating (`T4 = 0 B / 0 tok`), and byte-identical `slice_hash` across CLI (`vein match --explain --repo .`), MCP, HTTP, and Tauri.
+  - Multi-lens projection (`SliceLens`: `auto | flow | data | deps | risk`) and Hook tool-mode simulation (`auto | read | edit`).
+- **Ultra-Slim 8-Tool MCP Contract & Schema v3 (`<= 10.5 KB`)**:
+  - Consolidated the 20-tool MCP surface into **8 domain tools** (`project`, `vein`, `guardrail`, `git`, `todo`, `review`, `canvas`, `stage`) totaling **9,540 bytes** (`bare_objs == 0`, zero hidden actions, 71% wire reduction vs. v1.0.0) with strict `ChangeActor::Agent` / compile-time `HumanApprovalSeal` isolation.
+  - Upgraded ledger storage to **`CURRENT_SCHEMA_VERSION = 3`** with automatic `.v2.bak.json` backup migration (`migrations.rs`), retiring parallel node/vein locks so `human_locked` Architecture Guardrails are the single human lock across the entire product.
+  - Added `guardrail_inbox.json` sidecar proposal queue (`guardrail(action="propose" | "list_proposals")` and CLI `proposals` / `approve` / `reject`), `resolve_guardrail_collision` (3-tier safety loop), `suggest_guardrail_symbols` (Git rename + diff `+` export suggestions), and `dry_run_forbidden_patterns` (`Anchor Self-Verified ✓`).
+- **Zero-Token Anti-Rot & Modular Core Hardening**:
+  - Shared `source_lex.rs` comment/string-stripped symbol liveness verification (eliminating comment-ghost false-alive detections), Git rename L1 bypass closure, adjacent 2-line `+` L2 anti-wrap scanning, and unified `rust_facade_owns_submodule` resolution.
+  - **BACE-Lite** (`bace.rs`, `vein_anchors.json`) zero-token `[DRIFT?]` semantic radar, leaf-file zero-token auto-subtitles (`auto_subtitle.rs`), deterministic uncovered-module coverage reminders (`vein_coverage.rs`), L0 deterministic doc-drift facts (`hygiene/doc_l0/`), and read-only `doctor_lite.rs` with canonical token budget checks (`4,000 / 1,500 / 1,000`).
+  - Modularized `mcp.rs`, `guardrails_compiler.rs`, `hygiene.rs`, and `cli/main.rs` into cohesive submodules with real-process `cli_contract.rs` integration tests.
+
+### Added — Desktop Workbench (Closed-Source, Free Distribution)
+- **Three White-Box "Understand AI" Cockpit Windows**:
+  - **Window 1 — AI Change Overview Banner (`AiChangeStoryBanner`)**: Translates uncommitted diffs into plain-language feature flows while folding high-degree shared entrypoints (`degree >= 8` or `>= 3` veins) honestly without false alarms.
+  - **Window 2 — One-Key AI X-Ray (`X` key, `CanvasNeuralXraySvgLayer` + `XrayInspectorCard`)**: Visualizes 1–2 hop imports, co-change contracts, and 90-day rework hotspots with 5-lens film switching (`auto | flow | data | deps | risk`), coverage badges, and one-click guardrail drafting.
+  - **Window 3 — AI Handoff Brief (`AiHandoffBriefCard`)**: Unified pre-commit / archive checkpoint combining L1/L2 mechanical status, 1-second 3-tier collision resolution (`GuardrailCollisionActions`), local `HEAD+diff` acknowledgement fingerprints (`auditAckStore.ts`), and collapsible doc/coverage advisories.
+- **Zero-Friction Feature Flows & Guardrail Focus Deck**:
+  - Dual-mode Feature Flows: **Overview (default)** for plain-language 4–6 step feature flow diagrams with folded internal helper pills, and **Engineering** mode with full `path#symbol` verification rates and `[DRIFT?]` badges.
+  - Chained milestone history stubs (`convergeHistory.ts`) automatically folding completed upstream milestones (`v1.0 (done) → v1.1 (active)`).
+  - Streamlined `GuardrailFocusDeck` (12-line code window, L2 dry-run verifier, proposal approval/rejection, single-row green summary when clear) and Kanban multi-agent `occupied_paths` conflict filter.
+
+### Added — Benchmarks, Security & Release Verification
+- **v1.1.0 Phase 3 Day-0 Tri-Arm Blind Benchmark (`72 Clean Runs · n=2`)**: Published full reproducibility kit under `benchmarks/v1_1_day0/` (`AmberVein`, `sharkdp/fd`, `encode/httpx` — Bare vs. Expert 0%-rot Static `AGENTS.md` vs. AmberVein v1.1; **72/72 Golden Blind PASS**, **0 leaks**; **-16.3%** vs. Bare `p=0.0022`, **-17.9%** on pure Day-0 OSS `p=0.0021`, and Flagship Neon beating Expert `AGENTS.md` by **-9.4% `[-16.3%, -2.7%]`** / **-13.5%** pure Day-0).
+- Published bilingual **`SECURITY.md`** Desktop CSP & Zero-Egress Transparency Manifest and expanded `scripts/release-preflight.mjs` privacy/secret scanning across all public release docs.
 
 ---
 
@@ -47,5 +79,6 @@ Initial public **Open Core** release of **AmberVein** — the human-AI visual ar
 - Hardened 3-OS CI (`ubuntu-latest`, `windows-latest`, `macos-15-intel`) enforcing `cargo test --locked`, `clippy -D warnings`, third-party license whitelist, zero network crates (`cargo tree`), and zero `std::net` source usage, plus MSRV `1.89.0` verification.
 - Published 7 verified release artifacts (`AmberVein_1.0.0_x64-setup.exe`, `AmberVein_1.0.0_x64_en-US.msi`, 4 cross-platform `ambervein-cli` archives, and `SHA256SUMS.txt`) with independent VirusTotal scans (`0/63` clean `.msi`, `2/70` `.exe` with 68/70 clean).
 
-[Unreleased]: https://github.com/AmberVein-dev/ambervein/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/AmberVein-dev/ambervein/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/AmberVein-dev/ambervein/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/AmberVein-dev/ambervein/releases/tag/v1.0.0

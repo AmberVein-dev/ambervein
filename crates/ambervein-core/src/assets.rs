@@ -233,8 +233,6 @@ mod tests {
             custom_fields: HashMap::new(),
             node_parent_overrides: HashMap::new(),
             node_orders: HashMap::new(),
-            human_locked_nodes: Vec::new(),
-            change_notices: Vec::new(),
             node_aliases: HashMap::new(),
             virtual_nodes: Vec::new(),
             hidden_nodes: Vec::new(),

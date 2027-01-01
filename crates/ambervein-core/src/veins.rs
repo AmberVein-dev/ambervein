@@ -1,4 +1,5 @@
-use crate::guardrails::{read_text_file_for_symbol_check, symbol_exists_in_text};
+use crate::bace::{evaluate_vein_semantic_drift, load_vein_anchors, VeinAnchorsFile};
+use crate::guardrails::{read_text_file_for_symbol_check, symbol_exists_in_source};
 use crate::models::{
     CausalVein, CausalVeinCrossLink, CausalVeinMatchItem, CausalVeinMatchResult, CausalVeinNode,
     CausalVeinStatusView, CausalVeinsEvaluation, ImpactEdgeSource, ImpactRadiusNode,
@@ -89,7 +90,7 @@ fn check_node_symbol_alive(
         .entry(key)
         .or_insert_with(|| read_text_file_for_symbol_check(&resolved).map_err(|_| ()));
     match cached {
-        Ok(text) => symbol_exists_in_text(text, trimmed_sym),
+        Ok(text) => symbol_exists_in_source(norm_path, text, trimmed_sym),
         Err(()) => false,
     }
 }
@@ -286,21 +287,29 @@ fn collect_vein_covered_paths_in_memory(vein: &CausalVein) -> BTreeSet<String> {
     covered
 }
 
+#[derive(Default)]
+struct VeinNodeStatsAcc {
+    total_nodes: usize,
+    covered: BTreeSet<String>,
+    stale_paths: BTreeSet<String>,
+    stale_symbols: BTreeSet<String>,
+    path_only_paths: BTreeSet<String>,
+    verified_symbol_count: usize,
+    path_only_node_count: usize,
+}
+
 fn collect_node_stats(
     project: &Project,
     node: &CausalVeinNode,
-    total_nodes: &mut usize,
-    covered: &mut BTreeSet<String>,
-    stale_paths: &mut BTreeSet<String>,
-    stale_symbols: &mut BTreeSet<String>,
+    acc: &mut VeinNodeStatsAcc,
     cache: &mut VeinEvalCache,
 ) {
-    *total_nodes += 1;
+    acc.total_nodes += 1;
     let norm = normalize_rel(&node.path);
     if !norm.is_empty() {
-        covered.insert(norm.clone());
+        acc.covered.insert(norm.clone());
         if !cache.is_alive(project, &norm) {
-            stale_paths.insert(norm);
+            acc.stale_paths.insert(norm);
         } else if let Some(sym) = node
             .symbol
             .as_deref()
@@ -308,20 +317,19 @@ fn collect_node_stats(
             .filter(|s| !s.is_empty())
         {
             if !check_node_symbol_alive(project, &norm, sym, &mut cache.text_cache) {
-                stale_symbols.insert(format!("{}#{}", norm, sym));
+                acc.stale_symbols.insert(format!("{}#{}", norm, sym));
+            } else {
+                acc.verified_symbol_count += 1;
             }
+        } else if !is_virtual_node(project, &norm)
+            && crate::source_lex::detect_source_lang(&norm).is_some()
+        {
+            acc.path_only_node_count += 1;
+            acc.path_only_paths.insert(norm);
         }
     }
     for child in &node.branches {
-        collect_node_stats(
-            project,
-            child,
-            total_nodes,
-            covered,
-            stale_paths,
-            stale_symbols,
-            cache,
-        );
+        collect_node_stats(project, child, acc, cache);
     }
 }
 
@@ -329,61 +337,60 @@ fn collect_node_stats(
 /// Never scans directories or spawns `git`.
 pub fn evaluate_causal_vein(project: &Project, vein: &CausalVein) -> CausalVeinStatusView {
     let mut cache = VeinEvalCache::default();
-    evaluate_causal_vein_with_cache(project, vein, &mut cache, true)
+    let anchors = load_vein_anchors(project);
+    evaluate_causal_vein_with_cache(project, vein, &mut cache, Some(&anchors), true)
 }
 
 fn evaluate_causal_vein_with_cache(
     project: &Project,
     vein: &CausalVein,
     cache: &mut VeinEvalCache,
+    anchors: Option<&VeinAnchorsFile>,
     include_l1_line: bool,
 ) -> CausalVeinStatusView {
-    let mut total_nodes = 0usize;
-    let mut covered: BTreeSet<String> = BTreeSet::new();
-    let mut stale_paths: BTreeSet<String> = BTreeSet::new();
-    let mut stale_symbols: BTreeSet<String> = BTreeSet::new();
+    let mut acc = VeinNodeStatsAcc::default();
 
     for node in &vein.spine {
-        collect_node_stats(
-            project,
-            node,
-            &mut total_nodes,
-            &mut covered,
-            &mut stale_paths,
-            &mut stale_symbols,
-            cache,
-        );
+        collect_node_stats(project, node, &mut acc, cache);
     }
     for link in &vein.cross_links {
         for ep in [&link.from_path, &link.to_path] {
             let norm = normalize_rel(ep);
             if !norm.is_empty() {
-                covered.insert(norm.clone());
+                acc.covered.insert(norm.clone());
                 if !cache.is_alive(project, &norm) {
-                    stale_paths.insert(norm);
+                    acc.stale_paths.insert(norm);
                 }
             }
         }
     }
 
-    let freshness = if stale_paths.is_empty() && stale_symbols.is_empty() && total_nodes > 0 {
-        VeinFreshness::Fresh
-    } else {
-        VeinFreshness::Stale
-    };
+    let freshness =
+        if acc.stale_paths.is_empty() && acc.stale_symbols.is_empty() && acc.total_nodes > 0 {
+            VeinFreshness::Fresh
+        } else {
+            VeinFreshness::Stale
+        };
     let l1_line = if include_l1_line {
         format_vein_l1_index_line_with_cache(project, vein, cache)
     } else {
         None
     };
+    let drift_items = anchors
+        .map(|a| evaluate_vein_semantic_drift(project, vein, a))
+        .unwrap_or_default();
 
     CausalVeinStatusView {
         vein: vein.clone(),
         freshness,
-        stale_paths: stale_paths.into_iter().collect(),
-        stale_symbols: stale_symbols.into_iter().collect(),
-        total_nodes,
-        covered_paths: covered.into_iter().collect(),
+        stale_paths: acc.stale_paths.into_iter().collect(),
+        stale_symbols: acc.stale_symbols.into_iter().collect(),
+        drift_items,
+        path_only_paths: acc.path_only_paths.into_iter().collect(),
+        verified_symbol_count: acc.verified_symbol_count,
+        path_only_node_count: acc.path_only_node_count,
+        total_nodes: acc.total_nodes,
+        covered_paths: acc.covered.into_iter().collect(),
         l1_line,
     }
 }
@@ -391,10 +398,11 @@ fn evaluate_causal_vein_with_cache(
 /// Evaluate all `CausalVein`s registered on a project in deterministic order.
 pub fn evaluate_project_causal_veins(project: &Project) -> CausalVeinsEvaluation {
     let mut cache = VeinEvalCache::default();
+    let anchors = load_vein_anchors(project);
     let mut items: Vec<CausalVeinStatusView> = project
         .causal_veins
         .iter()
-        .map(|v| evaluate_causal_vein_with_cache(project, v, &mut cache, true))
+        .map(|v| evaluate_causal_vein_with_cache(project, v, &mut cache, Some(&anchors), true))
         .collect();
     items.sort_by(|a, b| {
         b.vein
@@ -580,7 +588,7 @@ fn push_vein_node_l2_lines(
     }
 }
 
-/// Render a detailed L2 Markdown card for a single `CausalVein` (used by Cursor `.mdc`, `get_todo`, and `vein match`).
+/// Render a detailed L2 Markdown card for a single `CausalVein` (used by Cursor `.mdc`, `todo(action="get")`, and `vein match`).
 pub fn format_vein_detail_card(project: &Project, vein: &CausalVein) -> String {
     let mut cache = VeinEvalCache::default();
     format_vein_detail_card_with_cache(project, vein, &mut cache)
@@ -696,7 +704,7 @@ pub fn collect_vein_covered_pairs(vein: &CausalVein) -> HashSet<(String, String)
     pairs
 }
 
-fn path_overlaps_vein_node(query_norm: &str, vein_node_norm: &str) -> (bool, bool) {
+pub(crate) fn path_overlaps_vein_node(query_norm: &str, vein_node_norm: &str) -> (bool, bool) {
     if query_norm.is_empty() || vein_node_norm.is_empty() {
         return (false, false);
     }
@@ -815,7 +823,7 @@ pub fn match_veins_for_paths(project: &Project, raw_paths: &[&str]) -> CausalVei
     let mut shared_cache = VeinEvalCache::default();
     let mut matches: Vec<CausalVeinMatchItem> = Vec::with_capacity(candidates.len());
     for (vein, matched_paths, exact_match) in candidates {
-        let eval = evaluate_causal_vein_with_cache(project, vein, &mut shared_cache, false);
+        let eval = evaluate_causal_vein_with_cache(project, vein, &mut shared_cache, None, false);
         let card_markdown =
             format_vein_detail_card_with_cache(project, vein, &mut shared_cache);
         matches.push(CausalVeinMatchItem {
@@ -867,6 +875,30 @@ pub fn truncate_vein_card(card: &str, max_chars: usize) -> String {
     let keep = max_chars.saturating_sub(suffix.chars().count());
     let head: String = card.chars().take(keep).collect();
     format!("{}{}", head.trim_end(), suffix)
+}
+
+/// Eliminate 2.3x double-serialization in MCP/API `vein(action="match")` payloads and enforce
+/// `max_chars` truncation consistently.
+/// - When `include_item_cards == false` (default compact mode): strips duplicated per-item
+///   `matches[i].card_markdown` (omitted from JSON via `skip_serializing_if`) while keeping
+///   the single combined, truncated top-level `card_markdown` plus structured item metadata.
+/// - When `include_item_cards == true` (`full` mode): retains per-item cards, also capped to
+///   `max_chars` when non-zero.
+pub fn compact_vein_match_result(
+    res: &mut CausalVeinMatchResult,
+    max_chars: usize,
+    include_item_cards: bool,
+) {
+    if !res.card_markdown.is_empty() && max_chars > 0 {
+        res.card_markdown = truncate_vein_card(&res.card_markdown, max_chars);
+    }
+    for item in &mut res.matches {
+        if !include_item_cards {
+            item.card_markdown.clear();
+        } else if !item.card_markdown.is_empty() && max_chars > 0 {
+            item.card_markdown = truncate_vein_card(&item.card_markdown, max_chars);
+        }
+    }
 }
 
 /// Pure in-memory deterministic 1-2 hop downstream impact radius computation over `causal_veins`
@@ -1231,8 +1263,6 @@ mod tests {
             custom_fields: HashMap::new(),
             node_parent_overrides: HashMap::new(),
             node_orders: HashMap::new(),
-            human_locked_nodes: vec![],
-            change_notices: vec![],
             node_aliases: HashMap::new(),
             virtual_nodes: vec![],
             hidden_nodes: vec![],
@@ -1375,7 +1405,6 @@ mod tests {
             }],
             color: Some("#f59e0b".to_string()),
             pin_to_ide_rules: true,
-            human_locked: false,
             created_at: "2026-01-01T00:00:00Z".to_string(),
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         };
@@ -1564,7 +1593,6 @@ mod tests {
             cross_links: vec![],
             color: None,
             pin_to_ide_rules: true,
-            human_locked: false,
             created_at: "2026-01-01T00:00:00Z".to_string(),
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         };
@@ -1660,7 +1688,6 @@ mod tests {
             cross_links: vec![],
             color: None,
             pin_to_ide_rules: true,
-            human_locked: false,
             created_at: "2026-01-01T00:00:00Z".to_string(),
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         };
@@ -1709,7 +1736,6 @@ mod tests {
             cross_links: vec![],
             color: None,
             pin_to_ide_rules: true,
-            human_locked: false,
             created_at: "2026-01-01T00:00:00Z".to_string(),
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         };
@@ -1865,7 +1891,6 @@ mod tests {
             }],
             color: None,
             pin_to_ide_rules: true,
-            human_locked: false,
             created_at: "2026-01-01T00:00:00Z".to_string(),
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         };
@@ -1882,7 +1907,6 @@ mod tests {
             forbidden_patterns: vec![],
             origin: GuardrailOrigin::HumanLocked,
             supersedes: vec![],
-            retire_proposal: None,
             created_at: "2026-01-01T00:00:00Z".to_string(),
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         });
@@ -2010,7 +2034,6 @@ mod tests {
             ],
             color: None,
             pin_to_ide_rules: true,
-            human_locked: false,
             created_at: "2026-01-01T00:00:00Z".to_string(),
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         });

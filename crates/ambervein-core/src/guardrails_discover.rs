@@ -1,26 +1,20 @@
 use crate::aliases::is_chinese_locale;
-use crate::git_ops::collect_git_file_churn;
-use crate::guardrails::symbol_exists_in_text;
+use crate::git_ops::probe_git_dirs;
+use crate::guardrails::rust_facade_owns_submodule;
 use crate::models::Project;
-use crate::scanner::{normalize_rel, resolve_node_path, should_ignore, validate_rel_path};
+use crate::neural::{
+    build_git_history_index, build_repo_file_index, neural_path_key, EDGE_IMPORT_IN,
+    NODE_KIND_PROD, NODE_KIND_TEST,
+};
 use crate::store::StoreError;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
-use std::fs::{self, File};
-use std::io::Read;
+use std::collections::HashMap;
 use std::path::Path;
 
 /// Hard upper bounds to keep cold-start static discovery responsive on large repositories.
 pub const DEFAULT_DISCOVER_LIMIT: usize = 10;
 pub const MAX_DISCOVER_LIMIT: usize = 12;
-const MAX_DISCOVER_DEPTH: usize = 8;
-const MAX_DISCOVER_ENTRIES: usize = 6_000;
-const MAX_DISCOVER_SOURCE_FILES: usize = 1_500;
-const MAX_DISCOVER_FILE_BYTES: u64 = 128 * 1024;
-const BINARY_PROBE_BYTES: usize = 4096;
-const MAX_GIT_CHURN_COMMITS: usize = 200;
-const MAX_SUGGESTED_SYMBOLS: usize = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct GuardrailCandidateAnchor {
@@ -51,25 +45,15 @@ pub struct GuardrailDiscoverReport {
     pub existing_guardrail_count: usize,
     #[serde(default)]
     pub candidates: Vec<GuardrailCandidateAnchor>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub ai_bootstrap_prompt: String,
     pub discovered_at: String,
 }
 
-#[derive(Debug)]
-struct ScannedSourceFile {
-    rel_path: String,
-    ext: String,
-    line_count: usize,
-    exported_symbol_count: usize,
-    suggested_symbols: Vec<String>,
-    raw_imports: Vec<String>,
-    rust_mod_decls: Vec<String>,
-}
-
-/// Bounded read-only static pre-screener (V1.0-Lite) that ranks Top 8–12 candidate core anchor
-/// files using three zero-AST signals: cross-file import/reference fan-in, recent Git commit
-/// churn, and exported entry symbols. Never writes to disk, never mutates the store, and never
-/// fabricates fake guardrail prose drafts.
+/// Bounded read-only static pre-screener that reuses the `PR-01` single-queue BFS `RepoFileIndex`
+/// (independent budgets `depth<=16 / raw<=50k / src<=1,500 / 256KiB` + `source_lex.rs`) and single
+/// `git log` pass to rank Top 8–12 candidate core anchor files. Never writes to disk, never mutates
+/// the store, and never fabricates fake guardrail prose drafts.
 pub fn discover_guardrail_candidates(
     project: &Project,
     limit: Option<usize>,
@@ -89,139 +73,82 @@ pub fn discover_guardrail_candidates(
         .clamp(1, MAX_DISCOVER_LIMIT);
     let effective_locale = locale.or(project.alias_language.as_deref());
 
-    let mut source_paths: Vec<(String, String)> = Vec::new();
-    let mut visited_entries: usize = 0;
-    let mut truncated = false;
-    collect_bounded_source_files(
-        root,
-        root,
-        &project.ignore_patterns,
-        0,
-        &mut visited_entries,
-        &mut source_paths,
-        &mut truncated,
-    );
+    // Reuse PR-01 single-queue BFS `RepoFileIndex` & single-pass Git history index
+    let wt_index = build_repo_file_index(root, &project.ignore_patterns)?;
+    let is_git_repo = probe_git_dirs(root).is_some();
+    let hist_index = if is_git_repo {
+        build_git_history_index(root).ok().flatten()
+    } else {
+        None
+    };
 
-    // Collect bounded Git churn once via controlled `git_ops` helper (graceful fallback on non-Git repos).
-    let (is_git_repo, git_churn_raw) = collect_git_file_churn(root, MAX_GIT_CHURN_COMMITS);
-    let mut git_churn_ci: HashMap<String, usize> = HashMap::with_capacity(git_churn_raw.len());
-    for (p, count) in git_churn_raw {
-        let key = path_lookup_key(&p);
-        *git_churn_ci.entry(key).or_insert(0) += count;
-    }
-
-    // Read & statically inspect each bounded source file through `validate_rel_path` + `resolve_node_path`.
-    let mut files: Vec<ScannedSourceFile> = Vec::with_capacity(source_paths.len());
-    for (rel_path, ext) in &source_paths {
-        let Ok(norm) = validate_rel_path(rel_path) else {
-            continue;
-        };
-        let Ok(canonical) = resolve_node_path(project, &norm) else {
-            continue;
-        };
-        let Ok(content) = read_bounded_text(&canonical) else {
-            continue;
-        };
-        let line_count = content.lines().count();
-        let (exported_symbol_count, suggested_symbols) = extract_entry_symbols(&content, ext);
-        let (raw_imports, rust_mod_decls) = extract_imports_and_mods(&content, ext);
-        files.push(ScannedSourceFile {
-            rel_path: norm,
-            ext: ext.clone(),
-            line_count,
-            exported_symbol_count,
-            suggested_symbols,
-            raw_imports,
-            rust_mod_decls,
-        });
-    }
-
-    let scanned_file_count = files.len();
-
-    // Build lookup indexes for resolving relative imports / module paths to repository files.
-    let mut exact_lookup: HashMap<String, usize> = HashMap::with_capacity(files.len());
-    let mut stem_lookup: HashMap<String, Vec<usize>> = HashMap::new();
-    let mut dir_index_lookup: HashMap<String, usize> = HashMap::new();
-
-    for (idx, file) in files.iter().enumerate() {
-        let key = path_lookup_key(&file.rel_path);
-        exact_lookup.insert(key.clone(), idx);
-
-        let no_ext = strip_extension(&key);
-        stem_lookup.entry(no_ext.to_string()).or_default().push(idx);
-
-        if let Some((dir, fname)) = key.rsplit_once('/') {
-            let fstem = strip_extension(fname);
-            if matches!(fstem, "index" | "mod" | "__init__" | "lib") {
-                dir_index_lookup.entry(dir.to_string()).or_insert(idx);
+    let mut git_churn_ci: HashMap<String, usize> = HashMap::new();
+    if let Some(ref hist) = hist_index {
+        for n in &hist.nodes {
+            if n.git_commit_count > 0 {
+                let key = n.path_key.to_ascii_lowercase();
+                *git_churn_ci.entry(key).or_insert(0) += n.git_commit_count as usize;
             }
         }
     }
 
-    // Compute deduplicated caller fan-in per file.
-    let mut callers_by_target: Vec<HashSet<usize>> = vec![HashSet::new(); files.len()];
-    for (caller_idx, file) in files.iter().enumerate() {
-        let caller_dir = parent_dir(&file.rel_path);
-        let caller_stem = file_stem(&file.rel_path);
-
-        // Rust `mod foo;` declarations resolve sibling `foo.rs`, `foo/mod.rs`, or `<caller_stem>/foo.rs`
-        for mod_name in &file.rust_mod_decls {
-            let candidates = rust_mod_candidates(caller_dir, caller_stem, mod_name);
-            for cand in candidates {
-                if let Some(&target_idx) = exact_lookup.get(&path_lookup_key(&cand)) {
-                    if target_idx != caller_idx {
-                        callers_by_target[target_idx].insert(caller_idx);
-                    }
-                    break;
-                }
-            }
-        }
-
-        for spec in &file.raw_imports {
-            if let Some(target_idx) = resolve_import_target(
-                spec,
-                &file.ext,
-                caller_dir,
-                &exact_lookup,
-                &stem_lookup,
-                &dir_index_lookup,
-            ) {
-                if target_idx != caller_idx {
-                    callers_by_target[target_idx].insert(caller_idx);
-                }
-            }
-        }
-    }
-
-    // Map existing guardrail anchors for annotation/filtering.
     let mut existing_by_path: HashMap<String, Vec<String>> = HashMap::new();
     for g in &project.arch_guardrails {
-        if g.retire_proposal.is_some() {
-            continue;
-        }
-        let key = path_lookup_key(&g.path);
+        let key = neural_path_key(&g.path).to_ascii_lowercase();
         existing_by_path.entry(key).or_default().push(g.id.clone());
     }
 
-    // Score & filter candidate anchors.
+    let scanned_file_count = wt_index
+        .nodes
+        .iter()
+        .filter(|n| n.node_kind == NODE_KIND_PROD || n.node_kind == NODE_KIND_TEST)
+        .count();
+
     let mut candidates: Vec<GuardrailCandidateAnchor> = Vec::new();
-    for (idx, file) in files.iter().enumerate() {
-        if is_test_or_noise_file(&file.rel_path) {
+    for (idx, node) in wt_index.nodes.iter().enumerate() {
+        if node.node_kind != NODE_KIND_PROD {
             continue;
         }
-        let key = path_lookup_key(&file.rel_path);
-        let existing_ids = existing_by_path.get(&key).cloned().unwrap_or_default();
+        let rel_path = node.rel_path();
+        if is_test_or_noise_file(rel_path) {
+            continue;
+        }
+        let ci_key = node.path_key.to_ascii_lowercase();
+        let mut existing_ids = existing_by_path.get(&ci_key).cloned().unwrap_or_default();
+        for g in &project.arch_guardrails {
+            if rust_facade_owns_submodule(&g.path, rel_path)
+                && !existing_ids.iter().any(|id| id == &g.id)
+            {
+                existing_ids.push(g.id.clone());
+            }
+        }
         let already_guarded = !existing_ids.is_empty();
         if already_guarded && !include_guarded {
             continue;
         }
 
-        let reference_count = callers_by_target[idx].len();
-        let git_commit_count = git_churn_ci.get(&key).copied().unwrap_or(0);
-        let exported_symbol_count = file.exported_symbol_count;
+        // Count deduplicated non-test `IMPORT_IN` fan-in callers from `RepoFileIndex`
+        let reference_count = wt_index
+            .adj
+            .get(idx)
+            .map(|edges| {
+                edges
+                    .iter()
+                    .filter(|e| {
+                        (e.kind_mask & EDGE_IMPORT_IN) != 0
+                            && wt_index
+                                .nodes
+                                .get(e.target as usize)
+                                .is_some_and(|caller| caller.node_kind != NODE_KIND_TEST)
+                    })
+                    .count()
+            })
+            .unwrap_or(0);
+        let git_commit_count = git_churn_ci.get(&ci_key).copied().unwrap_or(0);
+        let exported_symbol_count = node.exported_symbol_count as usize;
+        let line_count = node.line_count as usize;
 
-        // Require at least one meaningful structural signal (avoid tiny empty barrels/configs)
-        if file.line_count < 15 && reference_count == 0 && git_commit_count == 0 {
+        if line_count < 15 && reference_count == 0 && git_commit_count == 0 {
             continue;
         }
         if reference_count == 0 && git_commit_count == 0 && exported_symbol_count == 0 {
@@ -229,11 +156,11 @@ pub fn discover_guardrail_candidates(
         }
 
         let score = compute_anchor_score(
-            &file.rel_path,
+            rel_path,
             reference_count,
             git_commit_count,
             exported_symbol_count,
-            file.line_count,
+            line_count,
         );
         if score == 0 {
             continue;
@@ -250,29 +177,28 @@ pub fn discover_guardrail_candidates(
         } else if git_commit_count >= 1 {
             signals.push("git_active".to_string());
         }
-        if !file.suggested_symbols.is_empty() {
+        if !node.top_symbols.is_empty() {
             signals.push("entry_symbols".to_string());
         }
-        if has_core_architecture_keyword(&file.rel_path) {
+        if has_core_architecture_keyword(rel_path) {
             signals.push("core_role".to_string());
         }
 
         candidates.push(GuardrailCandidateAnchor {
-            path: file.rel_path.clone(),
+            path: rel_path.to_string(),
             score,
             reference_count,
             git_commit_count,
             exported_symbol_count,
-            line_count: file.line_count,
-            suggested_symbols: file.suggested_symbols.clone(),
-            suggested_scope: infer_suggested_scope(&file.rel_path),
+            line_count,
+            suggested_symbols: node.top_symbols.clone(),
+            suggested_scope: infer_suggested_scope(rel_path),
             signals,
             already_guarded,
             existing_guardrail_ids: existing_ids,
         });
     }
 
-    // Deterministic descending score ordering with stable tie-breakers.
     candidates.sort_by(|a, b| {
         b.score
             .cmp(&a.score)
@@ -283,15 +209,14 @@ pub fn discover_guardrail_candidates(
     });
     candidates.truncate(effective_limit);
 
-    let ai_bootstrap_prompt =
-        build_ai_bootstrap_prompt(project, &candidates, effective_locale);
+    let ai_bootstrap_prompt = build_ai_bootstrap_prompt(project, &candidates, effective_locale);
 
     Ok(GuardrailDiscoverReport {
         project_id: project.id.clone(),
         project_name: project.name.clone(),
         is_git_repo,
         scanned_file_count,
-        truncated,
+        truncated: wt_index.truncated,
         existing_guardrail_count: project.arch_guardrails.len(),
         candidates,
         ai_bootstrap_prompt,
@@ -299,166 +224,9 @@ pub fn discover_guardrail_candidates(
     })
 }
 
-fn collect_bounded_source_files(
-    root: &Path,
-    current: &Path,
-    ignore_patterns: &[String],
-    depth: usize,
-    visited_entries: &mut usize,
-    out: &mut Vec<(String, String)>,
-    truncated: &mut bool,
-) {
-    if depth > MAX_DISCOVER_DEPTH
-        || *visited_entries >= MAX_DISCOVER_ENTRIES
-        || out.len() >= MAX_DISCOVER_SOURCE_FILES
-    {
-        *truncated = true;
-        return;
-    }
-
-    let Ok(read_dir) = fs::read_dir(current) else {
-        return;
-    };
-    let mut entries: Vec<(String, std::path::PathBuf, bool)> = Vec::new();
-    for entry in read_dir.flatten() {
-        *visited_entries += 1;
-        if *visited_entries > MAX_DISCOVER_ENTRIES {
-            *truncated = true;
-            break;
-        }
-        let name = entry.file_name().to_string_lossy().to_string();
-        if should_skip_dir_or_name(&name, ignore_patterns) {
-            continue;
-        }
-        let Ok(ft) = entry.file_type() else {
-            continue;
-        };
-        // Never follow symlinks (prevents cycles and out-of-root escapes).
-        if ft.is_symlink() {
-            continue;
-        }
-        if ft.is_dir() || ft.is_file() {
-            entries.push((name, entry.path(), ft.is_dir()));
-        }
-    }
-
-    // Deterministic traversal order (files and directories sorted by name).
-    entries.sort_by(|a, b| a.0.cmp(&b.0));
-
-    for (name, path, is_dir) in entries {
-        if out.len() >= MAX_DISCOVER_SOURCE_FILES {
-            *truncated = true;
-            break;
-        }
-        if is_dir {
-            if is_ignored_extra_dir(&name) {
-                continue;
-            }
-            if depth < MAX_DISCOVER_DEPTH {
-                collect_bounded_source_files(
-                    root,
-                    &path,
-                    ignore_patterns,
-                    depth + 1,
-                    visited_entries,
-                    out,
-                    truncated,
-                );
-            } else {
-                *truncated = true;
-            }
-        } else if let Some(ext) = source_extension(&name) {
-            if let Ok(rel) = path.strip_prefix(root) {
-                let rel_str = normalize_rel(&rel.to_string_lossy());
-                if !rel_str.is_empty() {
-                    out.push((rel_str, ext.to_string()));
-                }
-            }
-        }
-    }
-}
-
-fn should_skip_dir_or_name(name: &str, ignore_patterns: &[String]) -> bool {
-    if name.eq_ignore_ascii_case(".git")
-        || name.eq_ignore_ascii_case(".ambervein")
-        || should_ignore(name, ignore_patterns)
-    {
-        return true;
-    }
-    let lower = name.to_ascii_lowercase();
-    lower.ends_with(".min.js")
-        || lower.ends_with(".min.mjs")
-        || lower.ends_with(".bundle.js")
-        || lower.ends_with(".d.ts")
-        || lower.ends_with(".generated.ts")
-        || lower.ends_with(".generated.rs")
-}
-
-fn is_ignored_extra_dir(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    matches!(
-        lower.as_str(),
-        "node_modules"
-            | "target"
-            | "dist"
-            | "build"
-            | "out"
-            | ".next"
-            | ".nuxt"
-            | ".svelte-kit"
-            | ".turbo"
-            | ".cache"
-            | ".parcel-cache"
-            | ".vite"
-            | ".venv"
-            | "venv"
-            | "__pycache__"
-            | "vendor"
-            | "third_party"
-            | "coverage"
-            | "generated"
-            | "gen"
-            | "fixtures"
-            | "__snapshots__"
-            | "__mocks__"
-            | "node_modules_cache"
-            | ".idea"
-            | ".vscode"
-            | "test"
-            | "tests"
-            | "__tests__"
-            | "spec"
-            | "specs"
-            | "e2e"
-            | "benches"
-            | "benchmarks"
-            | "examples"
-    )
-}
-
-fn source_extension(file_name: &str) -> Option<&'static str> {
-    let (_, raw_ext) = file_name.rsplit_once('.')?;
-    match raw_ext.to_ascii_lowercase().as_str() {
-        "rs" => Some("rs"),
-        "ts" => Some("ts"),
-        "tsx" => Some("tsx"),
-        "js" => Some("js"),
-        "jsx" => Some("jsx"),
-        "mjs" => Some("mjs"),
-        "cjs" => Some("cjs"),
-        "py" => Some("py"),
-        "go" => Some("go"),
-        "java" => Some("java"),
-        "kt" => Some("kt"),
-        "cs" => Some("cs"),
-        "cpp" | "cc" | "cxx" => Some("cpp"),
-        "c" => Some("c"),
-        "h" | "hpp" => Some("hpp"),
-        "swift" => Some("swift"),
-        "rb" => Some("rb"),
-        "php" => Some("php"),
-        _ => None,
-    }
+#[cfg(test)]
+fn extract_entry_symbols(content: &str, ext: &str) -> (usize, Vec<String>) {
+    crate::neural::index::extract_entry_symbols_for_ext(content, ext)
 }
 
 fn is_test_or_noise_file(rel_path: &str) -> bool {
@@ -466,7 +234,15 @@ fn is_test_or_noise_file(rel_path: &str) -> bool {
     for seg in lower.split('/') {
         if matches!(
             seg,
-            "test" | "tests" | "__tests__" | "spec" | "specs" | "e2e" | "benches" | "benchmarks" | "examples"
+            "test"
+                | "tests"
+                | "__tests__"
+                | "spec"
+                | "specs"
+                | "e2e"
+                | "benches"
+                | "benchmarks"
+                | "examples"
         ) {
             return true;
         }
@@ -492,502 +268,12 @@ fn is_test_or_noise_file(rel_path: &str) -> bool {
         || fname == "build.rs"
 }
 
-fn read_bounded_text(path: &Path) -> Result<String, std::io::Error> {
-    let file = File::open(path)?;
-    let mut bytes = Vec::new();
-    file.take(MAX_DISCOVER_FILE_BYTES).read_to_end(&mut bytes)?;
-    let probe = bytes.len().min(BINARY_PROBE_BYTES);
-    if bytes[..probe].contains(&0) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "binary file",
-        ));
-    }
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
-}
-
-fn extract_entry_symbols(content: &str, ext: &str) -> (usize, Vec<String>) {
-    let mut all_symbols: Vec<String> = Vec::new();
-    let mut seen: HashSet<String> = HashSet::new();
-
-    for raw_line in content.lines() {
-        let trimmed = raw_line.trim_start();
-        // Stop scanning Rust inline unit test blocks (`#[cfg(test)] mod tests`)
-        if ext == "rs" && trimmed.starts_with("#[cfg(test)]") {
-            break;
-        }
-        if trimmed.is_empty()
-            || trimmed.starts_with("//")
-            || trimmed.starts_with("/*")
-            || trimmed.starts_with('*')
-            || trimmed.starts_with('#')
-        {
-            continue;
-        }
-
-        let extracted = match ext {
-            "rs" => extract_rust_pub_symbol(trimmed),
-            "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" => extract_js_ts_export_symbol(trimmed),
-            "py" => {
-                // Top-level only (unindented)
-                if raw_line.starts_with(' ') || raw_line.starts_with('\t') {
-                    None
-                } else {
-                    extract_python_symbol(trimmed)
-                }
-            }
-            "go" => {
-                if raw_line.starts_with(' ') || raw_line.starts_with('\t') {
-                    None
-                } else {
-                    extract_go_exported_symbol(trimmed)
-                }
-            }
-            "java" | "kt" | "cs" | "swift" | "php" => extract_oop_public_symbol(trimmed),
-            _ => None,
-        };
-
-        if let Some(sym) = extracted {
-            if is_meaningful_symbol(&sym) && seen.insert(sym.clone()) {
-                all_symbols.push(sym);
-            }
-        }
-    }
-
-    let total = all_symbols.len();
-    // Pick up to 3 high-signal symbols verified by `symbol_exists_in_text` so pre-filled guardrails are immediately Fresh.
-    let mut suggested: Vec<String> = Vec::with_capacity(MAX_SUGGESTED_SYMBOLS);
-    for sym in all_symbols {
-        if suggested.len() >= MAX_SUGGESTED_SYMBOLS {
-            break;
-        }
-        if symbol_exists_in_text(content, &sym) {
-            suggested.push(sym);
-        }
-    }
-    (total, suggested)
-}
-
-fn extract_rust_pub_symbol(line: &str) -> Option<String> {
-    let rest = line.strip_prefix("pub ")?;
-    // Skip `pub(crate)` / `pub(super)` / `pub use` / `pub mod`
-    if rest.starts_with('(') || rest.starts_with("use ") || rest.starts_with("mod ") {
-        return None;
-    }
-    for prefix in [
-        "async fn ",
-        "unsafe fn ",
-        "const fn ",
-        "fn ",
-        "struct ",
-        "enum ",
-        "trait ",
-    ] {
-        if let Some(after) = rest.strip_prefix(prefix) {
-            return take_identifier(after);
-        }
-    }
-    None
-}
-
-fn extract_js_ts_export_symbol(line: &str) -> Option<String> {
-    let rest = line.strip_prefix("export ")?;
-    let rest = rest.strip_prefix("default ").unwrap_or(rest);
-    if rest.starts_with("type ") && rest.contains(" from ") {
-        return None;
-    }
-    for prefix in [
-        "async function ",
-        "function ",
-        "class ",
-        "abstract class ",
-        "const ",
-        "enum ",
-        "interface ",
-        "type ",
-    ] {
-        if let Some(after) = rest.strip_prefix(prefix) {
-            return take_identifier(after);
-        }
-    }
-    None
-}
-
-fn extract_python_symbol(line: &str) -> Option<String> {
-    for prefix in ["async def ", "def ", "class "] {
-        if let Some(after) = line.strip_prefix(prefix) {
-            let sym = take_identifier(after)?;
-            if !sym.starts_with('_') && !sym.starts_with("test_") {
-                return Some(sym);
-            }
-        }
-    }
-    None
-}
-
-fn extract_go_exported_symbol(line: &str) -> Option<String> {
-    if let Some(after) = line.strip_prefix("func ") {
-        if after.starts_with('(') {
-            return None;
-        }
-        let sym = take_identifier(after)?;
-        if sym.chars().next().is_some_and(|c| c.is_ascii_uppercase()) {
-            return Some(sym);
-        }
-    } else if let Some(after) = line.strip_prefix("type ") {
-        let sym = take_identifier(after)?;
-        if sym.chars().next().is_some_and(|c| c.is_ascii_uppercase()) {
-            return Some(sym);
-        }
-    }
-    None
-}
-
-fn extract_oop_public_symbol(line: &str) -> Option<String> {
-    let rest = line.strip_prefix("public ")?;
-    let rest = rest
-        .strip_prefix("static ")
-        .or_else(|| rest.strip_prefix("final "))
-        .or_else(|| rest.strip_prefix("abstract "))
-        .or_else(|| rest.strip_prefix("sealed "))
-        .unwrap_or(rest);
-    for prefix in ["class ", "interface ", "struct ", "enum ", "record ", "func "] {
-        if let Some(after) = rest.strip_prefix(prefix) {
-            return take_identifier(after);
-        }
-    }
-    None
-}
-
-fn take_identifier(s: &str) -> Option<String> {
-    let trimmed = s.trim_start();
-    let mut out = String::new();
-    for (i, ch) in trimmed.chars().enumerate() {
-        let valid = if i == 0 {
-            ch.is_ascii_alphabetic() || ch == '_' || ch == '$'
-        } else {
-            ch.is_ascii_alphanumeric() || ch == '_' || ch == '$'
-        };
-        if valid {
-            out.push(ch);
-        } else {
-            break;
-        }
-    }
-    if out.is_empty() {
-        None
-    } else {
-        Some(out)
-    }
-}
-
-fn is_meaningful_symbol(sym: &str) -> bool {
-    if sym.len() < 3 || sym.len() > 64 {
-        return false;
-    }
-    let lower = sym.to_ascii_lowercase();
-    !matches!(
-        lower.as_str(),
-        "main" | "new" | "default" | "fmt" | "from" | "into" | "clone" | "drop" | "get" | "set" | "run" | "init" | "props"
-    )
-}
-
-fn extract_imports_and_mods(content: &str, ext: &str) -> (Vec<String>, Vec<String>) {
-    let mut imports: Vec<String> = Vec::new();
-    let mut rust_mods: Vec<String> = Vec::new();
-
-    for raw_line in content.lines() {
-        let line = raw_line.trim();
-        if line.is_empty() || line.starts_with("//") || line.starts_with("/*") || line.starts_with('*') {
-            continue;
-        }
-        match ext {
-            "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" => {
-                if line.starts_with("import ") || line.starts_with("export ") || line.contains(" from ") {
-                    if let Some(idx) = line.find(" from ") {
-                        if let Some(spec) = extract_quoted_string(&line[idx + 6..]) {
-                            imports.push(spec);
-                        }
-                    } else if let Some(rest) = line.strip_prefix("import ") {
-                        if let Some(spec) = extract_quoted_string(rest) {
-                            imports.push(spec);
-                        }
-                    }
-                }
-                if let Some(idx) = line.find("require(") {
-                    if let Some(spec) = extract_quoted_string(&line[idx + 8..]) {
-                        imports.push(spec);
-                    }
-                }
-                if let Some(idx) = line.find("import(") {
-                    if let Some(spec) = extract_quoted_string(&line[idx + 7..]) {
-                        imports.push(spec);
-                    }
-                }
-            }
-            "rs" => {
-                if line.starts_with("#[cfg(test)]") {
-                    break;
-                }
-                if let Some(after_mod) = line
-                    .strip_prefix("mod ")
-                    .or_else(|| line.strip_prefix("pub mod "))
-                    .or_else(|| line.strip_prefix("pub(crate) mod "))
-                    .or_else(|| line.strip_prefix("pub(super) mod "))
-                {
-                    if let Some(semi) = after_mod.strip_suffix(';') {
-                        if let Some(ident) = take_identifier(semi) {
-                            rust_mods.push(ident);
-                        }
-                    }
-                }
-                if let Some(after_use) = line
-                    .strip_prefix("use ")
-                    .or_else(|| line.strip_prefix("pub use "))
-                    .or_else(|| line.strip_prefix("pub(crate) use "))
-                {
-                    let clean = after_use.trim_end_matches(';').trim();
-                    if let Some(rest) = clean.strip_prefix("crate::") {
-                        if let Some(mod_seg) = take_identifier(rest) {
-                            imports.push(format!("crate::{}", mod_seg));
-                        }
-                    } else if let Some(rest) = clean.strip_prefix("super::") {
-                        if let Some(mod_seg) = take_identifier(rest) {
-                            imports.push(format!("super::{}", mod_seg));
-                        }
-                    }
-                }
-            }
-            "py" => {
-                if let Some(rest) = line.strip_prefix("from ") {
-                    if let Some((module, _)) = rest.split_once(" import ") {
-                        let m = module.trim();
-                        if !m.is_empty() {
-                            imports.push(m.to_string());
-                        }
-                    }
-                } else if let Some(rest) = line.strip_prefix("import ") {
-                    for part in rest.split(',') {
-                        let m = part.split_whitespace().next().unwrap_or("").trim();
-                        if !m.is_empty() {
-                            imports.push(m.to_string());
-                        }
-                    }
-                }
-            }
-            "c" | "cpp" | "hpp" => {
-                if let Some(rest) = line.strip_prefix("#include") {
-                    let trimmed = rest.trim();
-                    if let Some(inner) = trimmed.strip_prefix('"') {
-                        if let Some((spec, _)) = inner.split_once('"') {
-                            if !spec.is_empty() {
-                                imports.push(spec.to_string());
-                            }
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    (imports, rust_mods)
-}
-
-fn extract_quoted_string(s: &str) -> Option<String> {
-    let trimmed = s.trim_start();
-    let quote = trimmed.chars().next()?;
-    if quote != '\'' && quote != '"' {
-        return None;
-    }
-    let rest = &trimmed[1..];
-    let (inner, _) = rest.split_once(quote)?;
-    if inner.is_empty() {
-        None
-    } else {
-        Some(inner.to_string())
-    }
-}
-
-fn resolve_import_target(
-    spec: &str,
-    caller_ext: &str,
-    caller_dir: &str,
-    exact_lookup: &HashMap<String, usize>,
-    stem_lookup: &HashMap<String, Vec<usize>>,
-    dir_index_lookup: &HashMap<String, usize>,
-) -> Option<usize> {
-    if caller_ext == "rs" {
-        if let Some(mod_seg) = spec.strip_prefix("crate::") {
-            // Find `<crate_root>/src/<mod_seg>.rs` or `<crate_root>/src/<mod_seg>/mod.rs`
-            let src_root = rust_src_root(caller_dir);
-            for cand in [
-                join_rel(src_root, &format!("{}.rs", mod_seg)),
-                join_rel(src_root, &format!("{}/mod.rs", mod_seg)),
-            ] {
-                if let Some(&idx) = exact_lookup.get(&path_lookup_key(&cand)) {
-                    return Some(idx);
-                }
-            }
-            return None;
-        }
-        if let Some(mod_seg) = spec.strip_prefix("super::") {
-            let parent = parent_dir(caller_dir);
-            for cand in [
-                join_rel(caller_dir, &format!("{}.rs", mod_seg)),
-                join_rel(parent, &format!("{}.rs", mod_seg)),
-                join_rel(parent, &format!("{}/mod.rs", mod_seg)),
-            ] {
-                if let Some(&idx) = exact_lookup.get(&path_lookup_key(&cand)) {
-                    return Some(idx);
-                }
-            }
-            return None;
-        }
-        return None;
-    }
-
-    if caller_ext == "py" {
-        // Relative Python import (`from .foo import ...` or `from ..bar import ...`)
-        if spec.starts_with('.') {
-            let dots = spec.bytes().take_while(|&b| b == b'.').count();
-            let rest = &spec[dots..];
-            let mut base = caller_dir.to_string();
-            for _ in 1..dots {
-                base = parent_dir(&base).to_string();
-            }
-            let rel = if rest.is_empty() {
-                base
-            } else {
-                join_rel(&base, &rest.replace('.', "/"))
-            };
-            let key = path_lookup_key(&rel);
-            if let Some(indices) = stem_lookup.get(&key) {
-                return indices.first().copied();
-            }
-            if let Some(&idx) = dir_index_lookup.get(&key) {
-                return Some(idx);
-            }
-            return None;
-        }
-        let slash_spec = spec.replace('.', "/");
-        let key = path_lookup_key(&slash_spec);
-        if let Some(indices) = stem_lookup.get(&key) {
-            return indices.first().copied();
-        }
-        if let Some(&idx) = dir_index_lookup.get(&key) {
-            return Some(idx);
-        }
-        return None;
-    }
-
-    // JS/TS/C/C++ relative path imports
-    if spec.starts_with("./") || spec.starts_with("../") || caller_ext == "c" || caller_ext == "cpp" || caller_ext == "hpp" {
-        let joined = resolve_relative_posix(caller_dir, spec)?;
-        let key = path_lookup_key(&joined);
-        if let Some(&idx) = exact_lookup.get(&key) {
-            return Some(idx);
-        }
-        let no_ext = strip_extension(&key);
-        if let Some(indices) = stem_lookup.get(no_ext) {
-            return indices.first().copied();
-        }
-        if let Some(&idx) = dir_index_lookup.get(&key) {
-            return Some(idx);
-        }
-        // Handle TypeScript ESM `.js` import pointing to `.ts`/`.tsx` source file
-        if key.ends_with(".js") || key.ends_with(".jsx") || key.ends_with(".mjs") {
-            let stem = strip_extension(&key);
-            if let Some(indices) = stem_lookup.get(stem) {
-                return indices.first().copied();
-            }
-        }
-    }
-
-    None
-}
-
-fn rust_mod_candidates(caller_dir: &str, caller_stem: &str, mod_name: &str) -> Vec<String> {
-    let mut out = Vec::with_capacity(3);
-    out.push(join_rel(caller_dir, &format!("{}.rs", mod_name)));
-    out.push(join_rel(caller_dir, &format!("{}/mod.rs", mod_name)));
-    if caller_stem != "mod" && caller_stem != "lib" && caller_stem != "main" {
-        out.push(join_rel(
-            caller_dir,
-            &format!("{}/{}.rs", caller_stem, mod_name),
-        ));
-    }
-    out
-}
-
-fn rust_src_root(caller_dir: &str) -> &str {
-    if caller_dir == "src" || caller_dir.ends_with("/src") {
-        return caller_dir;
-    }
-    if let Some(idx) = caller_dir.rfind("/src/") {
-        return &caller_dir[..idx + 4];
-    }
-    if caller_dir.starts_with("src/") {
-        return "src";
-    }
-    caller_dir
-}
-
-fn resolve_relative_posix(base_dir: &str, rel_spec: &str) -> Option<String> {
-    let mut parts: Vec<&str> = if base_dir.is_empty() {
-        Vec::new()
-    } else {
-        base_dir.split('/').filter(|s| !s.is_empty()).collect()
-    };
-    let normalized = rel_spec.replace('\\', "/");
-    for seg in normalized.split('/') {
-        match seg {
-            "" | "." => {}
-            ".." => {
-                parts.pop()?;
-            }
-            other => parts.push(other),
-        }
-    }
-    if parts.is_empty() {
-        None
-    } else {
-        Some(parts.join("/"))
-    }
-}
-
-fn join_rel(dir: &str, tail: &str) -> String {
-    if dir.is_empty() {
-        tail.trim_start_matches('/').to_string()
-    } else {
-        format!("{}/{}", dir.trim_end_matches('/'), tail.trim_start_matches('/'))
-    }
-}
-
-fn parent_dir(rel_path: &str) -> &str {
-    match rel_path.rsplit_once('/') {
-        Some((dir, _)) => dir,
-        None => "",
-    }
-}
-
 fn file_stem(rel_path: &str) -> &str {
     let fname = rel_path.rsplit('/').next().unwrap_or(rel_path);
-    strip_extension(fname)
-}
-
-fn strip_extension(path: &str) -> &str {
-    let slash_pos = path.rfind('/');
-    let dot_pos = path.rfind('.');
-    match (slash_pos, dot_pos) {
-        (Some(s), Some(d)) if d > s + 1 => &path[..d],
-        (None, Some(d)) if d > 0 => &path[..d],
-        _ => path,
+    match fname.rfind('.') {
+        Some(d) if d > 0 => &fname[..d],
+        _ => fname,
     }
-}
-
-fn path_lookup_key(path: &str) -> String {
-    normalize_rel(path).to_ascii_lowercase()
 }
 
 fn has_core_architecture_keyword(rel_path: &str) -> bool {
@@ -1139,7 +425,7 @@ fn build_ai_bootstrap_prompt(
 
     if zh {
         let list_block = if candidate_lines.is_empty() {
-            "（静态初筛暂未命中高信号源码文件，请先结合 `scan_project` 识别核心引擎目录与关键入口。）"
+            "（静态初筛暂未命中高信号源码文件，请先结合 `project(action=\"scan\")` 识别核心引擎目录与关键入口。）"
                 .to_string()
         } else {
             candidate_lines.join("\n")
@@ -1151,16 +437,16 @@ fn build_ai_bootstrap_prompt(
              {list_block}\n\
              \n\
              ### 2. 执行要求（严禁编造假文案）\n\
-             1. 请先真实阅读上述候选锚点源码（可结合 `manage_guardrails(project={proj}, action=\"discover\")` 与 `read_file_preview`），甄别真正具有高沉没成本的核心引擎、状态/持久化契约、安全/权限防线或跨端协议；\n\
+             1. 请先真实阅读上述候选锚点源码（可结合 `guardrail(project={proj}, action=\"discover\")` 与 `project(project={proj}, action=\"read_file\", path=...)`），甄别真正具有高沉没成本的核心引擎、状态/持久化契约、安全/权限防线或跨端协议；\n\
              2. 跳过普通 UI 页面、样板 CRUD 或纯配置文件，只保留 5–12 条高信噪比护栏；\n\
-             3. 确认后逐条调用 `manage_guardrails(project={proj}, action=\"add\", ...)` 入库，每条必须基于真实源码写清：`title`（10 秒看懂的能力人话名）、`why_it_matters`（AI 忘了会出什么真实事故）、`path`、`symbols`（1–3 个真实存在的核心符号）、`when_to_use`、`anti_pattern`（⛔ 禁止的降级/绕过写法）及可选 `forbidden_patterns`；\n\
+             3. 确认后逐条调用 `guardrail(project={proj}, action=\"add\", ...)` 入库，每条必须基于真实源码写清：`title`（10 秒看懂的能力人话名）、`why_it_matters`（AI 忘了会出什么真实事故）、`path`、`symbols`（1–3 个真实存在的核心符号）、`when_to_use`、`anti_pattern`（⛔ 禁止的降级/绕过写法）及可选 `forbidden_patterns`；\n\
              4. 新增护栏默认为 `ai_discovered` 待确认状态，入库后请向我汇报清单由我在护栏审校台确认锁定。",
             proj = proj_lit,
             list_block = list_block,
         )
     } else {
         let list_block = if candidate_lines.is_empty() {
-            "(Static pre-screening found no high-signal source files yet; inspect the repository via `scan_project` first.)"
+            "(Static pre-screening found no high-signal source files yet; inspect the repository via `project(action=\"scan\")` first.)"
                 .to_string()
         } else {
             candidate_lines.join("\n")
@@ -1172,9 +458,9 @@ fn build_ai_bootstrap_prompt(
              {list_block}\n\
              \n\
              ### 2. Requirements (No Fabricated Boilerplate)\n\
-             1. Read the actual source code of the candidate anchors above (you may also call `manage_guardrails(project={proj}, action=\"discover\")` and `read_file_preview`) to identify genuine high-sunk-cost core engines, storage/persistence contracts, security boundaries, or cross-end protocols;\n\
+             1. Read the actual source code of the candidate anchors above (you may also call `guardrail(project={proj}, action=\"discover\")` and `project(project={proj}, action=\"read_file\", path=...)`) to identify genuine high-sunk-cost core engines, storage/persistence contracts, security boundaries, or cross-end protocols;\n\
              2. Skip ordinary UI views, boilerplate CRUD, or trivial configs — keep total guardrails within 5–12 high-signal rules;\n\
-             3. For each verified core anchor, call `manage_guardrails(project={proj}, action=\"add\", ...)` with accurate, source-grounded fields: `title`, `why_it_matters`, `path`, `symbols` (1–3 real symbols verified in the file), `when_to_use`, `anti_pattern`, and optional `forbidden_patterns`;\n\
+             3. For each verified core anchor, call `guardrail(project={proj}, action=\"add\", ...)` with accurate, source-grounded fields: `title`, `why_it_matters`, `path`, `symbols` (1–3 real symbols verified in the file), `when_to_use`, `anti_pattern`, and optional `forbidden_patterns`;\n\
              4. Leave newly registered guardrails as `ai_discovered` and present the summary so I can review and lock them in the Guardrails Desk.",
             proj = proj_lit,
             list_block = list_block,
@@ -1185,6 +471,7 @@ fn build_ai_bootstrap_prompt(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use crate::git_ops::test_run_git_helper;
     use crate::models::{ArchGuardrail, GuardrailOrigin};
     use uuid::Uuid;
@@ -1208,8 +495,6 @@ mod tests {
             custom_fields: HashMap::new(),
             node_parent_overrides: HashMap::new(),
             node_orders: HashMap::new(),
-            human_locked_nodes: vec![],
-            change_notices: vec![],
             node_aliases: HashMap::new(),
             virtual_nodes: vec![],
             hidden_nodes: vec![],
@@ -1316,7 +601,7 @@ mod tests {
             .iter()
             .all(|c| !c.path.contains("tests/") && !c.path.contains("node_modules")));
         assert!(report.ai_bootstrap_prompt.contains("web/src/api.ts"));
-        assert!(report.ai_bootstrap_prompt.contains("manage_guardrails"));
+        assert!(report.ai_bootstrap_prompt.contains("guardrail("));
 
         // Chinese locale prompt works cleanly
         let zh_report =
@@ -1377,7 +662,6 @@ mod tests {
             forbidden_patterns: vec![],
             origin: GuardrailOrigin::HumanLocked,
             supersedes: vec![],
-            retire_proposal: None,
             created_at: "2026-01-01T00:00:00Z".to_string(),
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         };
@@ -1532,9 +816,7 @@ public interface TokenValidator {}
     }
 
     #[test]
-    fn discover_resolves_rust_python_ts_esm_cpp_imports_and_handles_retiring_guardrail() {
-        use crate::models::{GuardrailRetireKind, GuardrailRetireProposal};
-
+    fn discover_resolves_rust_python_ts_esm_cpp_imports_and_rust_facade_submodules() {
         let tmp = std::env::temp_dir().join(format!("ambervein_disc_imp_{}", Uuid::new_v4()));
         fs::create_dir_all(tmp.join("packages/auth/src")).unwrap();
         fs::create_dir_all(tmp.join("pyapp/sub")).unwrap();
@@ -1608,11 +890,11 @@ public interface TokenValidator {}
         fs::write(tmp.join("vite.config.ts"), pad_lines("export default {};", 40)).unwrap();
         fs::write(tmp.join("build.rs"), pad_lines("pub fn build_step() {}", 40)).unwrap();
 
-        // A guardrail with `retire_proposal: Some(...)` must NOT mark `token.ts` as `already_guarded`
-        let retiring_gr = ArchGuardrail {
+        // Locked guardrail on `token.ts` marks it as `already_guarded`.
+        let locked_tok_gr = ArchGuardrail {
             id: "gr-old-tok".to_string(),
-            title: "Old Token".to_string(),
-            why_it_matters: "Old".to_string(),
+            title: "Token Gate".to_string(),
+            why_it_matters: "Auth".to_string(),
             path: "packages/auth/src/token.ts".to_string(),
             symbols: vec![],
             scope: Some("packages/auth".to_string()),
@@ -1621,18 +903,11 @@ public interface TokenValidator {}
             forbidden_patterns: vec![],
             origin: GuardrailOrigin::HumanLocked,
             supersedes: vec![],
-            retire_proposal: Some(GuardrailRetireProposal {
-                kind: GuardrailRetireKind::Removed,
-                target_path: None,
-                replaced_by: None,
-                reason: "Retiring".to_string(),
-                proposed_at: "2026-01-01T00:00:00Z".to_string(),
-            }),
             created_at: "2026-01-01T00:00:00Z".to_string(),
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         };
 
-        let proj = sample_project(&tmp, vec![retiring_gr]);
+        let proj = sample_project(&tmp, vec![locked_tok_gr]);
         let report = discover_guardrail_candidates(&proj, Some(12), false, Some("en")).unwrap();
 
         let by_path: HashMap<&str, &GuardrailCandidateAnchor> = report
@@ -1641,12 +916,22 @@ public interface TokenValidator {}
             .map(|c| (c.path.as_str(), c))
             .collect();
 
-        let tok = by_path.get("packages/auth/src/token.ts").expect("token.ts should be discovered");
-        assert!(!tok.already_guarded, "retiring guardrail must not suppress rediscovery");
+        assert!(
+            !by_path.contains_key("packages/auth/src/token.ts"),
+            "guarded file must be excluded when include_guarded=false"
+        );
+        let report_inc = discover_guardrail_candidates(&proj, Some(12), true, Some("en")).unwrap();
+        let tok = report_inc
+            .candidates
+            .iter()
+            .find(|c| c.path == "packages/auth/src/token.ts")
+            .expect("token.ts should appear when include_guarded=true");
+        assert!(tok.already_guarded);
         assert!(tok.reference_count >= 1);
         assert_eq!(tok.suggested_scope.as_deref(), Some("packages/auth"));
 
         let py_db = by_path.get("pyapp/core_db.py").expect("pyapp/core_db.py discovered");
+        assert!(!py_db.already_guarded);
         assert_eq!(py_db.reference_count, 1);
 
         let rs_state = by_path.get("crates/demo/src/state.rs").expect("state.rs discovered");

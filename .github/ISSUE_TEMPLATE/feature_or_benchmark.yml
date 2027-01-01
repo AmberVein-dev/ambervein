@@ -1,5 +1,5 @@
 name: "Feature Request / Benchmark Reproduction"
-description: "Propose a new capability, integration, or share third-party Phase 2 benchmark results (功能建议 / 第三方基准复现分享)"
+description: "Propose a new capability, integration, or share third-party benchmark results (功能建议 / 第三方基准复现分享)"
 title: "[feature] "
 labels: ["enhancement"]
 body:

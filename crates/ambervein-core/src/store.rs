@@ -1,4 +1,5 @@
 mod canvas;
+mod guardrail_inbox;
 mod guardrails;
 mod projects;
 mod reviews;
@@ -9,16 +10,20 @@ mod veins;
 #[cfg(test)]
 mod tests;
 
+pub use guardrail_inbox::guardrail_inbox_path;
+
 pub use todos::{
     evaluate_todo_done_action_required, paths_overlap, validate_and_normalize_pin_target,
     TodoReviewExtensions, MAX_TODO_EVIDENCES, MAX_TODO_REVIEW_PINS, MAX_TODO_VERIFICATION_ITEMS,
 };
 
 use crate::git_store::{
-    git_store_signature, load_project_from_git_store, save_project_to_git_store_checked,
+    git_store_signature, load_project_from_git_store, load_project_from_git_store_lockfree,
+    save_project_to_git_store_checked,
 };
 use crate::migrations::{migrate_store_if_needed, migrate_store_in_memory};
-use crate::models::{Project, StoreData, CURRENT_SCHEMA_VERSION};
+use crate::models::{ChangeActor, Project, StoreData, CURRENT_SCHEMA_VERSION};
+use crate::runtime_paths::AnalysisCache;
 use crate::storage_lock::{companion_lock_path, FileLockGuard};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, OpenOptions};
@@ -26,7 +31,7 @@ use std::hash::{Hash, Hasher};
 use std::io::{Read, Write};
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::Duration;
 use thiserror::Error;
 use uuid::Uuid;
@@ -110,10 +115,30 @@ impl<'a> DerefMut for LockedStoreGuard<'a> {
     }
 }
 
+/// Lightweight compile-time seal certifying that a human-only sovereignty action
+/// (locking/unlocking guardrails, resolving collisions, or approving guardrail proposals)
+/// originated from a human surface rather than an autonomous AI agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HumanApprovalSeal(());
+
+impl HumanApprovalSeal {
+    /// Mint a seal only for `ChangeActor::Human`; rejects `ChangeActor::Agent`.
+    pub fn from_actor(actor: ChangeActor, action_desc: &str) -> Result<Self, StoreError> {
+        match actor {
+            ChangeActor::Human => Ok(Self(())),
+            ChangeActor::Agent => Err(StoreError::RuleViolation(format!(
+                "{} is human-only (via Desktop UI or CLI); AI agents cannot perform this action.",
+                action_desc
+            ))),
+        }
+    }
+}
+
 pub struct ProjectStore {
     path: PathBuf,
     lock_path: PathBuf,
     state: Mutex<StoreState>,
+    analysis_cache: Arc<RwLock<AnalysisCache>>,
 }
 
 impl ProjectStore {
@@ -152,6 +177,7 @@ impl ProjectStore {
                 git_sigs: HashMap::new(),
                 conflicted_git_stores: HashSet::new(),
             }),
+            analysis_cache: Arc::new(RwLock::new(AnalysisCache::default())),
         };
 
         if needs_persist {
@@ -163,6 +189,46 @@ impl ProjectStore {
         drop(_flock);
 
         Ok(store)
+    }
+
+    /// Lock-free, write-free single-project read path for latency-critical hooks (`--hook-stdin`).
+    /// Never acquires an exclusive OS lock, never creates `.lock`, and never writes migration backups.
+    pub fn open_readonly_for_project(
+        path: impl AsRef<Path>,
+        id_or_name: &str,
+    ) -> Result<Project, StoreError> {
+        let path = path.as_ref();
+        if !path.exists() {
+            return Err(StoreError::ProjectNotFound(id_or_name.to_string()));
+        }
+        let (mut data, _) = read_store_from_disk(path)?;
+        let _ = migrate_store_in_memory(&mut data)?;
+        let mut project = data
+            .projects
+            .into_iter()
+            .find(|p| {
+                p.id.eq_ignore_ascii_case(id_or_name) || p.name.eq_ignore_ascii_case(id_or_name)
+            })
+            .ok_or_else(|| StoreError::ProjectNotFound(id_or_name.to_string()))?;
+        if project.git_sync_enabled {
+            let root = Path::new(&project.root_path);
+            if let Ok(mut loaded) = load_project_from_git_store_lockfree(root) {
+                loaded.id = project.id.clone();
+                loaded.root_path = project.root_path.clone();
+                loaded.git_sync_enabled = true;
+                loaded.ide_sync.enabled = project.ide_sync.enabled;
+                if project.ide_sync.enabled {
+                    loaded.ide_sync.last_synced_at = project.ide_sync.last_synced_at.clone();
+                    loaded.ide_sync.last_fingerprint = project.ide_sync.last_fingerprint.clone();
+                }
+                project = loaded;
+            }
+        }
+        Ok(project)
+    }
+
+    pub fn analysis_cache(&self) -> Arc<RwLock<AnalysisCache>> {
+        Arc::clone(&self.analysis_cache)
     }
 
     pub fn store_path(&self) -> &Path {
@@ -345,7 +411,9 @@ impl ProjectStore {
         self.persist_with_target(state, None)
     }
 
-    fn persist_for_project(
+    /// Persist changes scoped strictly by exact `project.id` (never loose `name` matching),
+    /// preventing cross-worktree writes when two registered workspaces share a display name.
+    fn persist_for_project_by_id(
         &self,
         state: &mut StoreState,
         target_project_id: &str,
@@ -382,6 +450,19 @@ impl ProjectStore {
     ) -> Result<(), StoreError> {
         state.data.schema_version = CURRENT_SCHEMA_VERSION;
 
+        // Fail loud if a targeted persist passes an unresolved name or nonexistent ID
+        // instead of silently skipping `.ambervein/` disk sync.
+        if let Some(tid) = target_project_id {
+            if !state
+                .data
+                .projects
+                .iter()
+                .any(|p| p.id.eq_ignore_ascii_case(tid))
+            {
+                return Err(StoreError::ProjectNotFound(tid.to_string()));
+            }
+        }
+
         // Mirror git-sync-enabled projects into their `<root_path>/.ambervein/` directory.
         // Guard against clobbering merge-conflicted `.ambervein/` files, and isolate failures
         // on unrelated projects (e.g. disconnected external drives) so they never block saving others.
@@ -390,9 +471,7 @@ impl ProjectStore {
                 continue;
             }
             let is_target = target_project_id
-                .map(|tid| {
-                    project.id.eq_ignore_ascii_case(tid) || project.name.eq_ignore_ascii_case(tid)
-                })
+                .map(|tid| project.id.eq_ignore_ascii_case(tid))
                 .unwrap_or(true);
             if !is_target {
                 continue;
@@ -481,6 +560,16 @@ impl ProjectStore {
         }
 
         state.last_sig = Some(content_sig);
+        // Keep OS-isolated Hook fast mirrors (`project_roots.idx` + `slim_meta.json`) fresh
+        // whenever projects are persisted (fixes stale truth for non-git-sync projects).
+        for project in &state.data.projects {
+            let is_target = target_project_id
+                .map(|tid| project.id.eq_ignore_ascii_case(tid))
+                .unwrap_or(true);
+            if is_target {
+                crate::neural::refresh_hook_fast_mirrors(&self.path, project);
+            }
+        }
         Ok(())
     }
 }

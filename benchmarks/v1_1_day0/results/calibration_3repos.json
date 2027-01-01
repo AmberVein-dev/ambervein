@@ -1,0 +1,1705 @@
+{
+  "generated_at_utc": "2026-12-31T09:34:15Z",
+  "cos_values": [
+    4000,
+    5500
+  ],
+  "modes": [
+    "read",
+    "edit"
+  ],
+  "t4_gate_passed": true,
+  "budget_gate_passed": true,
+  "repos": [
+    {
+      "label": "ambervein",
+      "has_ambervein_truth": true,
+      "build": {
+        "elapsed_ms": 314,
+        "wt_nodes": 299,
+        "wt_edges": 2402,
+        "wt_truncated": false,
+        "hist_commits_scanned": 175,
+        "hist_nodes": 263,
+        "hist_edges": 102,
+        "pain_hotspots": 16
+      },
+      "files_tested": 239,
+      "matrix": {
+        "cos_4000_read": {
+          "cos_min_bp": 4000,
+          "mode": "read",
+          "files_tested": 239,
+          "silent_count": 107,
+          "silence_rate_pct": 44.77,
+          "emitted_count": 132,
+          "mean_tokens_all": 80.12,
+          "mean_tokens_emitted": 145.06,
+          "p95_tokens_emitted": 215.0,
+          "max_tokens_emitted": 220,
+          "budget_cap": 220,
+          "budget_violations": 0,
+          "cli_elapsed_ms_p50": 1.0,
+          "cli_elapsed_ms_p95": 1.0,
+          "files_with_cochange": 20,
+          "cochange_edges_total": 32,
+          "files_with_cross_boundary": 49,
+          "cross_boundary_edges_total": 126,
+          "files_with_pain": 78,
+          "files_with_law": 0,
+          "files_with_vein": 79
+        },
+        "cos_4000_edit": {
+          "cos_min_bp": 4000,
+          "mode": "edit",
+          "files_tested": 239,
+          "silent_count": 99,
+          "silence_rate_pct": 41.42,
+          "emitted_count": 140,
+          "mean_tokens_all": 93.92,
+          "mean_tokens_emitted": 160.34,
+          "p95_tokens_emitted": 246.0,
+          "max_tokens_emitted": 249,
+          "budget_cap": 250,
+          "budget_violations": 0,
+          "cli_elapsed_ms_p50": 1.0,
+          "cli_elapsed_ms_p95": 1.0,
+          "files_with_cochange": 20,
+          "cochange_edges_total": 32,
+          "files_with_cross_boundary": 46,
+          "cross_boundary_edges_total": 115,
+          "files_with_pain": 78,
+          "files_with_law": 59,
+          "files_with_vein": 79
+        },
+        "cos_5500_read": {
+          "cos_min_bp": 5500,
+          "mode": "read",
+          "files_tested": 239,
+          "silent_count": 108,
+          "silence_rate_pct": 45.19,
+          "emitted_count": 131,
+          "mean_tokens_all": 80.03,
+          "mean_tokens_emitted": 146.02,
+          "p95_tokens_emitted": 217.0,
+          "max_tokens_emitted": 220,
+          "budget_cap": 220,
+          "budget_violations": 0,
+          "cli_elapsed_ms_p50": 1.0,
+          "cli_elapsed_ms_p95": 1.0,
+          "files_with_cochange": 10,
+          "cochange_edges_total": 11,
+          "files_with_cross_boundary": 50,
+          "cross_boundary_edges_total": 132,
+          "files_with_pain": 77,
+          "files_with_law": 0,
+          "files_with_vein": 79
+        },
+        "cos_5500_edit": {
+          "cos_min_bp": 5500,
+          "mode": "edit",
+          "files_tested": 239,
+          "silent_count": 99,
+          "silence_rate_pct": 41.42,
+          "emitted_count": 140,
+          "mean_tokens_all": 93.51,
+          "mean_tokens_emitted": 159.64,
+          "p95_tokens_emitted": 246.0,
+          "max_tokens_emitted": 249,
+          "budget_cap": 250,
+          "budget_violations": 0,
+          "cli_elapsed_ms_p50": 1.0,
+          "cli_elapsed_ms_p95": 1.0,
+          "files_with_cochange": 10,
+          "cochange_edges_total": 11,
+          "files_with_cross_boundary": 48,
+          "cross_boundary_edges_total": 119,
+          "files_with_pain": 77,
+          "files_with_law": 59,
+          "files_with_vein": 79
+        }
+      },
+      "t4_checks": [
+        {
+          "path": "web/src/components/kanban/kanbanSearch.ts",
+          "cos_min_bp": 4000,
+          "mode": "read",
+          "silent": true,
+          "estimated_tokens": 0,
+          "passed": true
+        },
+        {
+          "path": "web/tests/kanbanSearch.test.ts",
+          "cos_min_bp": 4000,
+          "mode": "read",
+          "silent": true,
+          "estimated_tokens": 0,
+          "passed": true
+        },
+        {
+          "path": "web/src/components/kanban/kanbanSearch.ts",
+          "cos_min_bp": 4000,
+          "mode": "edit",
+          "silent": true,
+          "estimated_tokens": 0,
+          "passed": true
+        },
+        {
+          "path": "web/tests/kanbanSearch.test.ts",
+          "cos_min_bp": 4000,
+          "mode": "edit",
+          "silent": true,
+          "estimated_tokens": 0,
+          "passed": true
+        },
+        {
+          "path": "web/src/components/kanban/kanbanSearch.ts",
+          "cos_min_bp": 5500,
+          "mode": "read",
+          "silent": true,
+          "estimated_tokens": 0,
+          "passed": true
+        },
+        {
+          "path": "web/tests/kanbanSearch.test.ts",
+          "cos_min_bp": 5500,
+          "mode": "read",
+          "silent": true,
+          "estimated_tokens": 0,
+          "passed": true
+        },
+        {
+          "path": "web/src/components/kanban/kanbanSearch.ts",
+          "cos_min_bp": 5500,
+          "mode": "edit",
+          "silent": true,
+          "estimated_tokens": 0,
+          "passed": true
+        },
+        {
+          "path": "web/tests/kanbanSearch.test.ts",
+          "cos_min_bp": 5500,
+          "mode": "edit",
+          "silent": true,
+          "estimated_tokens": 0,
+          "passed": true
+        }
+      ],
+      "t4_all_zero_tokens": true,
+      "spot_samples": {
+        "crates/ambervein-cli/src/mcp/schema.rs": {
+          "4000": {
+            "silent": false,
+            "estimated_tokens": 149,
+            "synapses": [
+              {
+                "path": "crates/ambervein-cli/src/mcp/mod.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "benchmarks/v1_1_day0/calibration_ambervein.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              }
+            ],
+            "pain_count": 0,
+            "law_count": 1,
+            "vein_count": 1,
+            "telegram_preview": "@AV-SLICE v1 seed=crates/ambervein-cli/src/mcp/schema.rs hash=76562b4e\n[SYNAPSE|SOFT verify-before-edit] mcp/mod.rs[in] | D:v1_1_day0/calibration_ambervein.md\n[VEIN|INTENT] [flow] vein-bd7564c6: mcp/mod.rs#run_mcp_server -> *mcp/schema.rs#tool_definitions* -> src/main.rs#parse_todo_status\n[LAW|MUST] gr-8a4f2c19: ⛔ 禁向 MCP 暴露 HumanApprovalSeal/ChangeActor::Human/锁修改/IDE写盘/Git写回… -> mcp/schema.rs#tool_definitions"
+          },
+          "5500": {
+            "silent": false,
+            "estimated_tokens": 149,
+            "synapses": [
+              {
+                "path": "crates/ambervein-cli/src/mcp/mod.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "benchmarks/v1_1_day0/calibration_ambervein.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              }
+            ],
+            "pain_count": 0,
+            "law_count": 1,
+            "vein_count": 1,
+            "telegram_preview": "@AV-SLICE v1 seed=crates/ambervein-cli/src/mcp/schema.rs hash=76562b4e\n[SYNAPSE|SOFT verify-before-edit] mcp/mod.rs[in] | D:v1_1_day0/calibration_ambervein.md\n[VEIN|INTENT] [flow] vein-bd7564c6: mcp/mod.rs#run_mcp_server -> *mcp/schema.rs#tool_definitions* -> src/main.rs#parse_todo_status\n[LAW|MUST] gr-8a4f2c19: ⛔ 禁向 MCP 暴露 HumanApprovalSeal/ChangeActor::Human/锁修改/IDE写盘/Git写回… -> mcp/schema.rs#tool_definitions"
+          }
+        },
+        "crates/ambervein-core/src/git_store.rs": {
+          "4000": {
+            "silent": false,
+            "estimated_tokens": 244,
+            "synapses": [
+              {
+                "path": "crates/ambervein-core/src/store/tests.rs",
+                "tier": 1,
+                "co_cnt": 3,
+                "cos_bp": 5070,
+                "kind_mask": 12
+              },
+              {
+                "path": ".agents/rules/ambervein-guardrails.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              },
+              {
+                "path": "benchmarks/v1_1_day0/calibration_ambervein.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              },
+              {
+                "path": "commercial_roadmap/02_git_native_storage.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              }
+            ],
+            "pain_count": 2,
+            "law_count": 1,
+            "vein_count": 2,
+            "telegram_preview": "@AV-SLICE v1 seed=crates/ambervein-core/src/git_store.rs hash=2554c9e0\n[SYNAPSE|SOFT verify-before-edit] store/tests.rs[co:3] | D:rules/ambervein-guardrails.md | D:v1_1_day0/calibration_ambervein.md | D:commercial_roadmap/02_git_native_storage.md\n[VEIN|INTENT] [flow] vein-149ac1dd: git_ops/time_machine.rs -> *src/git_store.rs* ; [data] vein-27f4e9ce: commercial_roadmap/02_git_native_storage.md -> *src/git_store.rs#TRACKED_FILES* -> src/migrations.rs#migrate_store_if_needed\n[PAIN|WARN] !fix4(90d) (fix(hardening): close commondir…) | store/projects.rs[!fix3(90d)]\n[LAW|MUST] gr-1e625455: ⛔ 禁写入本机绝对路径root_path或用无序HashMap直接序列化JSON… -> src/git_store.rs#save_project_to_git_store"
+          },
+          "5500": {
+            "silent": false,
+            "estimated_tokens": 248,
+            "synapses": [
+              {
+                "path": ".agents/rules/ambervein-guardrails.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              },
+              {
+                "path": "benchmarks/v1_1_day0/calibration_ambervein.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              },
+              {
+                "path": "commercial_roadmap/02_git_native_storage.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              },
+              {
+                "path": "overnight_reports/FIX_SUMMARY.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              }
+            ],
+            "pain_count": 2,
+            "law_count": 1,
+            "vein_count": 2,
+            "telegram_preview": "@AV-SLICE v1 seed=crates/ambervein-core/src/git_store.rs hash=ffb5a7c0\n[SYNAPSE|SOFT verify-before-edit] D:rules/ambervein-guardrails.md | D:v1_1_day0/calibration_ambervein.md | D:commercial_roadmap/02_git_native_storage.md | D:overnight_reports/FIX_SUMMARY.md\n[VEIN|INTENT] [flow] vein-149ac1dd: git_ops/time_machine.rs -> *src/git_store.rs* ; [data] vein-27f4e9ce: commercial_roadmap/02_git_native_storage.md -> *src/git_store.rs#TRACKED_FILES* -> src/migrations.rs#migrate_store_if_needed\n[PAIN|WARN] !fix4(90d) (fix(hardening): close commondir…) | store/projects.rs[!fix3(90d)]\n[LAW|MUST] gr-1e625455: ⛔ 禁写入本机绝对路径root_path或用无序HashMap直接序列化JSON… -> src/git_store.rs#save_project_to_git_store"
+          }
+        },
+        "crates/ambervein-core/src/store.rs": {
+          "4000": {
+            "silent": false,
+            "estimated_tokens": 246,
+            "synapses": [
+              {
+                "path": "crates/ambervein-core/src/git_store.rs",
+                "tier": 0,
+                "co_cnt": 4,
+                "cos_bp": 4961,
+                "kind_mask": 7
+              },
+              {
+                "path": "crates/ambervein-cli/src/mcp.rs",
+                "tier": 1,
+                "co_cnt": 7,
+                "cos_bp": 5012,
+                "kind_mask": 4
+              },
+              {
+                "path": "crates/ambervein-core/src/store/tests.rs",
+                "tier": 1,
+                "co_cnt": 5,
+                "cos_bp": 5241,
+                "kind_mask": 12
+              }
+            ],
+            "pain_count": 2,
+            "law_count": 2,
+            "vein_count": 1,
+            "telegram_preview": "@AV-SLICE v1 seed=crates/ambervein-core/src/store.rs hash=af0f51c6\n[SYNAPSE|SOFT verify-before-edit] src/git_store.rs[in+co:4] | src/mcp.rs[co:7] | store/tests.rs[co:5]\n[VEIN|INTENT] [data] vein-27f4e9ce: src/dto.rs#deserialize_double_option -> *src/store.rs#ProjectStore* -> store/veins.rs#get_neural_slice\n[PAIN|WARN] !fix6(90d) (fix(hardening): close commondir…) | src/mcp.rs[!fix5(90d)]\n[LAW|MUST] gr-cd64c6d4: ⛔ 禁绕过ProjectStore直接fs读写ambervein_store.json；破坏性改Schema须递增CURREN… -> src/store.rs#ProjectStore\n[LAW|MUST] gr-1e625455: ⛔ 禁写入本机绝对路径root_path或用无序HashMap直接序列化JSON… -> src/git_store.rs#save_project_to_git_store"
+          },
+          "5500": {
+            "silent": false,
+            "estimated_tokens": 247,
+            "synapses": [
+              {
+                "path": "benchmarks/v1_1_day0/calibration_ambervein.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              },
+              {
+                "path": "overnight_reports/FIX_SUMMARY.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              }
+            ],
+            "pain_count": 2,
+            "law_count": 2,
+            "vein_count": 1,
+            "telegram_preview": "@AV-SLICE v1 seed=crates/ambervein-core/src/store.rs hash=66147dd0\n[SYNAPSE|SOFT verify-before-edit] D:v1_1_day0/calibration_ambervein.md | D:overnight_reports/FIX_SUMMARY.md\n[VEIN|INTENT] [data] vein-27f4e9ce: src/dto.rs#deserialize_double_option -> *src/store.rs#ProjectStore* -> store/veins.rs#get_neural_slice\n[PAIN|WARN] !fix6(90d) (fix(hardening): close commondir…) | store/canvas.rs[!fix5(90d)]\n[LAW|MUST] gr-cd64c6d4: ⛔ 禁绕过ProjectStore直接fs读写ambervein_store.json；破坏性改Schema须递增CURREN… -> src/store.rs#ProjectStore\n[LAW|MUST] gr-1e625455: ⛔ 禁写入本机绝对路径root_path或用无序HashMap直接序列化JSON… -> src/git_store.rs#save_project_to_git_store"
+          }
+        },
+        "web/src/api.ts": {
+          "4000": {
+            "silent": false,
+            "estimated_tokens": 232,
+            "synapses": [
+              {
+                "path": "crates/ambervein-app/src/main.rs",
+                "tier": 1,
+                "co_cnt": 10,
+                "cos_bp": 7312,
+                "kind_mask": 36
+              },
+              {
+                "path": "web/src/components/mindmap/MindMapToolbar.tsx",
+                "tier": 2,
+                "co_cnt": 3,
+                "cos_bp": 6708,
+                "kind_mask": 4
+              },
+              {
+                "path": "web/src/components/ConfirmDialog.tsx",
+                "tier": 2,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              },
+              {
+                "path": "web/src/utils/desktopGuard.ts",
+                "tier": 2,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              },
+              {
+                "path": "web/src/utils/linkRouting.ts",
+                "tier": 2,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              },
+              {
+                "path": "web/src/components/BusinessLogicView.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "web/src/components/CanvasNavSidebar.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "web/src/components/FilePreviewPane.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              }
+            ],
+            "pain_count": 1,
+            "law_count": 1,
+            "vein_count": 1,
+            "telegram_preview": "@AV-SLICE v1 seed=web/src/api.ts hash=8d9a5dfb\n[SYNAPSE|SOFT verify-before-edit] src/main.rs[co:10] | mindmap/MindMapToolbar.tsx[!fix3(90d)<-mindmap/MindMapInspector.tsx] | components/ConfirmDialog.tsx[LOCK<-business/StagesPipelineSection.tsx] | utils/desktopGuard.ts[LOCK<-veins/CausalVeinView.tsx] | utils/linkRouting.ts[LOCK<-mindmap/LinkInspector.tsx] | components/BusinessLogicView.tsx[in] | components/CanvasNavSidebar.tsx[in] | components/FilePreviewPane.tsx[in]\n[VEIN|INTENT] [deps] vein-7eb25cf3: utils/desktopGuard.ts#CANVAS_ZOOM_EVENT -> *src/api.ts#api* -> src/types.ts#TodoStatus\n[PAIN|WARN] src/main.rs[!fix5(90d)]\n[LAW|MUST] gr-ccbdc197: ⛔ \\bfetch\\s*\\(\\s*['\"`]/api/ | window.__TAURI__ -> src/api.ts#api"
+          },
+          "5500": {
+            "silent": false,
+            "estimated_tokens": 232,
+            "synapses": [
+              {
+                "path": "crates/ambervein-app/src/main.rs",
+                "tier": 1,
+                "co_cnt": 10,
+                "cos_bp": 7312,
+                "kind_mask": 36
+              },
+              {
+                "path": "web/src/components/mindmap/MindMapToolbar.tsx",
+                "tier": 2,
+                "co_cnt": 3,
+                "cos_bp": 6708,
+                "kind_mask": 4
+              },
+              {
+                "path": "web/src/components/ConfirmDialog.tsx",
+                "tier": 2,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              },
+              {
+                "path": "web/src/utils/desktopGuard.ts",
+                "tier": 2,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              },
+              {
+                "path": "web/src/utils/linkRouting.ts",
+                "tier": 2,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              },
+              {
+                "path": "web/src/components/BusinessLogicView.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "web/src/components/CanvasNavSidebar.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "web/src/components/FilePreviewPane.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              }
+            ],
+            "pain_count": 1,
+            "law_count": 1,
+            "vein_count": 1,
+            "telegram_preview": "@AV-SLICE v1 seed=web/src/api.ts hash=8d9a5dfb\n[SYNAPSE|SOFT verify-before-edit] src/main.rs[co:10] | mindmap/MindMapToolbar.tsx[!fix3(90d)<-mindmap/MindMapInspector.tsx] | components/ConfirmDialog.tsx[LOCK<-business/StagesPipelineSection.tsx] | utils/desktopGuard.ts[LOCK<-veins/CausalVeinView.tsx] | utils/linkRouting.ts[LOCK<-mindmap/LinkInspector.tsx] | components/BusinessLogicView.tsx[in] | components/CanvasNavSidebar.tsx[in] | components/FilePreviewPane.tsx[in]\n[VEIN|INTENT] [deps] vein-7eb25cf3: utils/desktopGuard.ts#CANVAS_ZOOM_EVENT -> *src/api.ts#api* -> src/types.ts#TodoStatus\n[PAIN|WARN] src/main.rs[!fix5(90d)]\n[LAW|MUST] gr-ccbdc197: ⛔ \\bfetch\\s*\\(\\s*['\"`]/api/ | window.__TAURI__ -> src/api.ts#api"
+          }
+        }
+      }
+    },
+    {
+      "label": "ambervein_day0_zero_truth",
+      "has_ambervein_truth": false,
+      "build": {
+        "elapsed_ms": 7070,
+        "wt_nodes": 299,
+        "wt_edges": 2402,
+        "wt_truncated": false,
+        "hist_commits_scanned": 175,
+        "hist_nodes": 263,
+        "hist_edges": 102,
+        "pain_hotspots": 16
+      },
+      "files_tested": 239,
+      "matrix": {
+        "cos_4000_read": {
+          "cos_min_bp": 4000,
+          "mode": "read",
+          "files_tested": 239,
+          "silent_count": 187,
+          "silence_rate_pct": 78.24,
+          "emitted_count": 52,
+          "mean_tokens_all": 26.46,
+          "mean_tokens_emitted": 121.6,
+          "p95_tokens_emitted": 159.0,
+          "max_tokens_emitted": 176,
+          "budget_cap": 220,
+          "budget_violations": 0,
+          "cli_elapsed_ms_p50": 1.0,
+          "cli_elapsed_ms_p95": 1.0,
+          "files_with_cochange": 19,
+          "cochange_edges_total": 31,
+          "files_with_cross_boundary": 28,
+          "cross_boundary_edges_total": 82,
+          "files_with_pain": 52,
+          "files_with_law": 0,
+          "files_with_vein": 0
+        },
+        "cos_4000_edit": {
+          "cos_min_bp": 4000,
+          "mode": "edit",
+          "files_tested": 239,
+          "silent_count": 187,
+          "silence_rate_pct": 78.24,
+          "emitted_count": 52,
+          "mean_tokens_all": 26.46,
+          "mean_tokens_emitted": 121.6,
+          "p95_tokens_emitted": 159.0,
+          "max_tokens_emitted": 176,
+          "budget_cap": 250,
+          "budget_violations": 0,
+          "cli_elapsed_ms_p50": 1.0,
+          "cli_elapsed_ms_p95": 1.0,
+          "files_with_cochange": 19,
+          "cochange_edges_total": 31,
+          "files_with_cross_boundary": 28,
+          "cross_boundary_edges_total": 82,
+          "files_with_pain": 52,
+          "files_with_law": 0,
+          "files_with_vein": 0
+        },
+        "cos_5500_read": {
+          "cos_min_bp": 5500,
+          "mode": "read",
+          "files_tested": 239,
+          "silent_count": 188,
+          "silence_rate_pct": 78.66,
+          "emitted_count": 51,
+          "mean_tokens_all": 26.28,
+          "mean_tokens_emitted": 123.18,
+          "p95_tokens_emitted": 161.0,
+          "max_tokens_emitted": 175,
+          "budget_cap": 220,
+          "budget_violations": 0,
+          "cli_elapsed_ms_p50": 1.0,
+          "cli_elapsed_ms_p95": 1.0,
+          "files_with_cochange": 9,
+          "cochange_edges_total": 10,
+          "files_with_cross_boundary": 27,
+          "cross_boundary_edges_total": 82,
+          "files_with_pain": 51,
+          "files_with_law": 0,
+          "files_with_vein": 0
+        },
+        "cos_5500_edit": {
+          "cos_min_bp": 5500,
+          "mode": "edit",
+          "files_tested": 239,
+          "silent_count": 188,
+          "silence_rate_pct": 78.66,
+          "emitted_count": 51,
+          "mean_tokens_all": 26.28,
+          "mean_tokens_emitted": 123.18,
+          "p95_tokens_emitted": 161.0,
+          "max_tokens_emitted": 175,
+          "budget_cap": 250,
+          "budget_violations": 0,
+          "cli_elapsed_ms_p50": 1.0,
+          "cli_elapsed_ms_p95": 1.0,
+          "files_with_cochange": 9,
+          "cochange_edges_total": 10,
+          "files_with_cross_boundary": 27,
+          "cross_boundary_edges_total": 82,
+          "files_with_pain": 51,
+          "files_with_law": 0,
+          "files_with_vein": 0
+        }
+      },
+      "t4_checks": [
+        {
+          "path": "web/src/components/kanban/kanbanSearch.ts",
+          "cos_min_bp": 4000,
+          "mode": "read",
+          "silent": true,
+          "estimated_tokens": 0,
+          "passed": true
+        },
+        {
+          "path": "web/tests/kanbanSearch.test.ts",
+          "cos_min_bp": 4000,
+          "mode": "read",
+          "silent": true,
+          "estimated_tokens": 0,
+          "passed": true
+        },
+        {
+          "path": "web/src/components/kanban/kanbanSearch.ts",
+          "cos_min_bp": 4000,
+          "mode": "edit",
+          "silent": true,
+          "estimated_tokens": 0,
+          "passed": true
+        },
+        {
+          "path": "web/tests/kanbanSearch.test.ts",
+          "cos_min_bp": 4000,
+          "mode": "edit",
+          "silent": true,
+          "estimated_tokens": 0,
+          "passed": true
+        },
+        {
+          "path": "web/src/components/kanban/kanbanSearch.ts",
+          "cos_min_bp": 5500,
+          "mode": "read",
+          "silent": true,
+          "estimated_tokens": 0,
+          "passed": true
+        },
+        {
+          "path": "web/tests/kanbanSearch.test.ts",
+          "cos_min_bp": 5500,
+          "mode": "read",
+          "silent": true,
+          "estimated_tokens": 0,
+          "passed": true
+        },
+        {
+          "path": "web/src/components/kanban/kanbanSearch.ts",
+          "cos_min_bp": 5500,
+          "mode": "edit",
+          "silent": true,
+          "estimated_tokens": 0,
+          "passed": true
+        },
+        {
+          "path": "web/tests/kanbanSearch.test.ts",
+          "cos_min_bp": 5500,
+          "mode": "edit",
+          "silent": true,
+          "estimated_tokens": 0,
+          "passed": true
+        }
+      ],
+      "t4_all_zero_tokens": true,
+      "spot_samples": {
+        "crates/ambervein-cli/src/mcp/schema.rs": {
+          "4000": {
+            "silent": true,
+            "estimated_tokens": 0,
+            "synapses": [],
+            "pain_count": 0,
+            "law_count": 0,
+            "vein_count": 0,
+            "telegram_preview": ""
+          },
+          "5500": {
+            "silent": true,
+            "estimated_tokens": 0,
+            "synapses": [],
+            "pain_count": 0,
+            "law_count": 0,
+            "vein_count": 0,
+            "telegram_preview": ""
+          }
+        },
+        "crates/ambervein-core/src/git_store.rs": {
+          "4000": {
+            "silent": false,
+            "estimated_tokens": 144,
+            "synapses": [
+              {
+                "path": "crates/ambervein-core/src/store/tests.rs",
+                "tier": 1,
+                "co_cnt": 3,
+                "cos_bp": 5070,
+                "kind_mask": 12
+              },
+              {
+                "path": ".agents/rules/ambervein-guardrails.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              },
+              {
+                "path": "benchmarks/v1_1_day0/calibration_ambervein.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              },
+              {
+                "path": "commercial_roadmap/02_git_native_storage.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              },
+              {
+                "path": "crates/ambervein-core/src/git_ops/time_machine.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "crates/ambervein-core/src/hygiene/doc_l0/sections.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "crates/ambervein-core/src/migrations.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "crates/ambervein-core/src/storage_lock.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              }
+            ],
+            "pain_count": 2,
+            "law_count": 0,
+            "vein_count": 0,
+            "telegram_preview": "@AV-SLICE v1 seed=crates/ambervein-core/src/git_store.rs hash=7ff068e5\n[SYNAPSE|SOFT verify-before-edit] store/tests.rs[co:3] | D:rules/ambervein-guardrails.md | D:v1_1_day0/calibration_ambervein.md | D:commercial_roadmap/02_git_native_storage.md | git_ops/time_machine.rs[in] | doc_l0/sections.rs[in] | src/migrations.rs[in] | src/storage_lock.rs[out]\n[PAIN|WARN] !fix4(90d) (fix(hardening): close commondir…) | store/projects.rs[!fix3(90d)]"
+          },
+          "5500": {
+            "silent": false,
+            "estimated_tokens": 145,
+            "synapses": [
+              {
+                "path": ".agents/rules/ambervein-guardrails.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              },
+              {
+                "path": "benchmarks/v1_1_day0/calibration_ambervein.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              },
+              {
+                "path": "commercial_roadmap/02_git_native_storage.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              },
+              {
+                "path": "crates/ambervein-core/src/git_ops/time_machine.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "crates/ambervein-core/src/hygiene/doc_l0/sections.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "crates/ambervein-core/src/migrations.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "crates/ambervein-core/src/storage_lock.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              },
+              {
+                "path": "crates/ambervein-core/src/store/projects.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              }
+            ],
+            "pain_count": 2,
+            "law_count": 0,
+            "vein_count": 0,
+            "telegram_preview": "@AV-SLICE v1 seed=crates/ambervein-core/src/git_store.rs hash=0c107fb2\n[SYNAPSE|SOFT verify-before-edit] D:rules/ambervein-guardrails.md | D:v1_1_day0/calibration_ambervein.md | D:commercial_roadmap/02_git_native_storage.md | git_ops/time_machine.rs[in] | doc_l0/sections.rs[in] | src/migrations.rs[in] | src/storage_lock.rs[out] | store/projects.rs[in]\n[PAIN|WARN] !fix4(90d) (fix(hardening): close commondir…) | store/projects.rs[!fix3(90d)]"
+          }
+        },
+        "crates/ambervein-core/src/store.rs": {
+          "4000": {
+            "silent": false,
+            "estimated_tokens": 125,
+            "synapses": [
+              {
+                "path": "crates/ambervein-core/src/git_store.rs",
+                "tier": 0,
+                "co_cnt": 4,
+                "cos_bp": 4961,
+                "kind_mask": 7
+              },
+              {
+                "path": "crates/ambervein-core/src/store/tests.rs",
+                "tier": 1,
+                "co_cnt": 5,
+                "cos_bp": 5241,
+                "kind_mask": 12
+              },
+              {
+                "path": "crates/ambervein-cli/src/mcp.rs",
+                "tier": 1,
+                "co_cnt": 7,
+                "cos_bp": 5012,
+                "kind_mask": 4
+              },
+              {
+                "path": "benchmarks/v1_1_day0/calibration_ambervein.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              },
+              {
+                "path": "crates/ambervein-core/src/bace.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "crates/ambervein-core/src/dto.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "crates/ambervein-core/src/git_ops/checkpoints.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "crates/ambervein-core/src/git_ops/cmd.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              }
+            ],
+            "pain_count": 2,
+            "law_count": 0,
+            "vein_count": 0,
+            "telegram_preview": "@AV-SLICE v1 seed=crates/ambervein-core/src/store.rs hash=963d2db3\n[SYNAPSE|SOFT verify-before-edit] src/git_store.rs[in+co:4] | store/tests.rs[co:5] | src/mcp.rs[co:7] | D:v1_1_day0/calibration_ambervein.md | src/bace.rs[in] | src/dto.rs[in] | git_ops/checkpoints.rs[in] | git_ops/cmd.rs[in]\n[PAIN|WARN] !fix6(90d) (fix(hardening): close commondir…) | src/mcp.rs[!fix5(90d)]"
+          },
+          "5500": {
+            "silent": false,
+            "estimated_tokens": 125,
+            "synapses": [
+              {
+                "path": "crates/ambervein-core/src/store/tests.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 8
+              },
+              {
+                "path": "benchmarks/v1_1_day0/calibration_ambervein.md",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 48
+              },
+              {
+                "path": "crates/ambervein-core/src/bace.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "crates/ambervein-core/src/dto.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "crates/ambervein-core/src/git_ops/checkpoints.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "crates/ambervein-core/src/git_ops/cmd.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "crates/ambervein-core/src/git_ops/hunks.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "crates/ambervein-core/src/git_ops/staging.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              }
+            ],
+            "pain_count": 2,
+            "law_count": 0,
+            "vein_count": 0,
+            "telegram_preview": "@AV-SLICE v1 seed=crates/ambervein-core/src/store.rs hash=7b07fa5d\n[SYNAPSE|SOFT verify-before-edit] T:store/tests.rs | D:v1_1_day0/calibration_ambervein.md | src/bace.rs[in] | src/dto.rs[in] | git_ops/checkpoints.rs[in] | git_ops/cmd.rs[in] | git_ops/hunks.rs[in] | git_ops/staging.rs[in]\n[PAIN|WARN] !fix6(90d) (fix(hardening): close commondir…) | store/canvas.rs[!fix5(90d)]"
+          }
+        },
+        "web/src/api.ts": {
+          "4000": {
+            "silent": false,
+            "estimated_tokens": 137,
+            "synapses": [
+              {
+                "path": "crates/ambervein-app/src/main.rs",
+                "tier": 1,
+                "co_cnt": 10,
+                "cos_bp": 7312,
+                "kind_mask": 36
+              },
+              {
+                "path": "web/src/components/mindmap/MindMapToolbar.tsx",
+                "tier": 2,
+                "co_cnt": 3,
+                "cos_bp": 6708,
+                "kind_mask": 4
+              },
+              {
+                "path": "web/src/components/BusinessLogicView.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "web/src/components/CanvasNavSidebar.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "web/src/components/FilePreviewPane.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "web/src/components/GuardrailsIdeSyncDrawer.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "web/src/components/GuardrailsView.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "web/src/components/LedgerView.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              }
+            ],
+            "pain_count": 1,
+            "law_count": 0,
+            "vein_count": 0,
+            "telegram_preview": "@AV-SLICE v1 seed=web/src/api.ts hash=eb8e70a1\n[SYNAPSE|SOFT verify-before-edit] src/main.rs[co:10] | mindmap/MindMapToolbar.tsx[!fix3(90d)<-mindmap/MindMapInspector.tsx] | components/BusinessLogicView.tsx[in] | components/CanvasNavSidebar.tsx[in] | components/FilePreviewPane.tsx[in] | components/GuardrailsIdeSyncDrawer.tsx[in] | components/GuardrailsView.tsx[in] | components/LedgerView.tsx[in]\n[PAIN|WARN] src/main.rs[!fix5(90d)]"
+          },
+          "5500": {
+            "silent": false,
+            "estimated_tokens": 137,
+            "synapses": [
+              {
+                "path": "crates/ambervein-app/src/main.rs",
+                "tier": 1,
+                "co_cnt": 10,
+                "cos_bp": 7312,
+                "kind_mask": 36
+              },
+              {
+                "path": "web/src/components/mindmap/MindMapToolbar.tsx",
+                "tier": 2,
+                "co_cnt": 3,
+                "cos_bp": 6708,
+                "kind_mask": 4
+              },
+              {
+                "path": "web/src/components/BusinessLogicView.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "web/src/components/CanvasNavSidebar.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "web/src/components/FilePreviewPane.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "web/src/components/GuardrailsIdeSyncDrawer.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "web/src/components/GuardrailsView.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "web/src/components/LedgerView.tsx",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              }
+            ],
+            "pain_count": 1,
+            "law_count": 0,
+            "vein_count": 0,
+            "telegram_preview": "@AV-SLICE v1 seed=web/src/api.ts hash=eb8e70a1\n[SYNAPSE|SOFT verify-before-edit] src/main.rs[co:10] | mindmap/MindMapToolbar.tsx[!fix3(90d)<-mindmap/MindMapInspector.tsx] | components/BusinessLogicView.tsx[in] | components/CanvasNavSidebar.tsx[in] | components/FilePreviewPane.tsx[in] | components/GuardrailsIdeSyncDrawer.tsx[in] | components/GuardrailsView.tsx[in] | components/LedgerView.tsx[in]\n[PAIN|WARN] src/main.rs[!fix5(90d)]"
+          }
+        }
+      }
+    },
+    {
+      "label": "fd",
+      "has_ambervein_truth": false,
+      "build": {
+        "elapsed_ms": 212,
+        "wt_nodes": 33,
+        "wt_edges": 114,
+        "wt_truncated": false,
+        "hist_commits_scanned": 300,
+        "hist_nodes": 25,
+        "hist_edges": 34,
+        "pain_hotspots": 2
+      },
+      "files_tested": 25,
+      "matrix": {
+        "cos_4000_read": {
+          "cos_min_bp": 4000,
+          "mode": "read",
+          "files_tested": 25,
+          "silent_count": 1,
+          "silence_rate_pct": 4.0,
+          "emitted_count": 24,
+          "mean_tokens_all": 80.68,
+          "mean_tokens_emitted": 84.04,
+          "p95_tokens_emitted": 104.0,
+          "max_tokens_emitted": 116,
+          "budget_cap": 220,
+          "budget_violations": 0,
+          "cli_elapsed_ms_p50": 0.0,
+          "cli_elapsed_ms_p95": 0.0,
+          "files_with_cochange": 15,
+          "cochange_edges_total": 39,
+          "files_with_cross_boundary": 4,
+          "cross_boundary_edges_total": 6,
+          "files_with_pain": 24,
+          "files_with_law": 0,
+          "files_with_vein": 0
+        },
+        "cos_4000_edit": {
+          "cos_min_bp": 4000,
+          "mode": "edit",
+          "files_tested": 25,
+          "silent_count": 1,
+          "silence_rate_pct": 4.0,
+          "emitted_count": 24,
+          "mean_tokens_all": 80.68,
+          "mean_tokens_emitted": 84.04,
+          "p95_tokens_emitted": 104.0,
+          "max_tokens_emitted": 116,
+          "budget_cap": 250,
+          "budget_violations": 0,
+          "cli_elapsed_ms_p50": 0.0,
+          "cli_elapsed_ms_p95": 0.0,
+          "files_with_cochange": 15,
+          "cochange_edges_total": 39,
+          "files_with_cross_boundary": 4,
+          "cross_boundary_edges_total": 6,
+          "files_with_pain": 24,
+          "files_with_law": 0,
+          "files_with_vein": 0
+        },
+        "cos_5500_read": {
+          "cos_min_bp": 5500,
+          "mode": "read",
+          "files_tested": 25,
+          "silent_count": 1,
+          "silence_rate_pct": 4.0,
+          "emitted_count": 24,
+          "mean_tokens_all": 78.16,
+          "mean_tokens_emitted": 81.42,
+          "p95_tokens_emitted": 101.0,
+          "max_tokens_emitted": 112,
+          "budget_cap": 220,
+          "budget_violations": 0,
+          "cli_elapsed_ms_p50": 0.0,
+          "cli_elapsed_ms_p95": 0.0,
+          "files_with_cochange": 9,
+          "cochange_edges_total": 12,
+          "files_with_cross_boundary": 2,
+          "cross_boundary_edges_total": 2,
+          "files_with_pain": 24,
+          "files_with_law": 0,
+          "files_with_vein": 0
+        },
+        "cos_5500_edit": {
+          "cos_min_bp": 5500,
+          "mode": "edit",
+          "files_tested": 25,
+          "silent_count": 1,
+          "silence_rate_pct": 4.0,
+          "emitted_count": 24,
+          "mean_tokens_all": 78.16,
+          "mean_tokens_emitted": 81.42,
+          "p95_tokens_emitted": 101.0,
+          "max_tokens_emitted": 112,
+          "budget_cap": 250,
+          "budget_violations": 0,
+          "cli_elapsed_ms_p50": 0.0,
+          "cli_elapsed_ms_p95": 0.0,
+          "files_with_cochange": 9,
+          "cochange_edges_total": 12,
+          "files_with_cross_boundary": 2,
+          "cross_boundary_edges_total": 2,
+          "files_with_pain": 24,
+          "files_with_law": 0,
+          "files_with_vein": 0
+        }
+      },
+      "t4_checks": [],
+      "t4_all_zero_tokens": null,
+      "spot_samples": {
+        "src/cli.rs": {
+          "4000": {
+            "silent": false,
+            "estimated_tokens": 98,
+            "synapses": [
+              {
+                "path": "src/main.rs",
+                "tier": 0,
+                "co_cnt": 7,
+                "cos_bp": 4375,
+                "kind_mask": 6
+              },
+              {
+                "path": "tests/tests.rs",
+                "tier": 1,
+                "co_cnt": 12,
+                "cos_bp": 5773,
+                "kind_mask": 44
+              },
+              {
+                "path": "src/exec/mod.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              },
+              {
+                "path": "src/filesystem.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              },
+              {
+                "path": "src/filetypes.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "src/filter/mod.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              }
+            ],
+            "pain_count": 2,
+            "law_count": 0,
+            "vein_count": 0,
+            "telegram_preview": "@AV-SLICE v1 seed=src/cli.rs hash=bb93700d\n[SYNAPSE|SOFT verify-before-edit] src/main.rs[in+co:7] | tests/tests.rs[co:12] | exec/mod.rs[out] | src/filesystem.rs[out] | src/filetypes.rs[in] | filter/mod.rs[out]\n[PAIN|WARN] !fix6(90d) (fix: Remove unneeded workaround…) | src/main.rs[!fix3(90d)]"
+          },
+          "5500": {
+            "silent": false,
+            "estimated_tokens": 97,
+            "synapses": [
+              {
+                "path": "tests/tests.rs",
+                "tier": 1,
+                "co_cnt": 12,
+                "cos_bp": 5773,
+                "kind_mask": 44
+              },
+              {
+                "path": "src/exec/mod.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              },
+              {
+                "path": "src/filesystem.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              },
+              {
+                "path": "src/filetypes.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "src/filter/mod.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              },
+              {
+                "path": "src/main.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              }
+            ],
+            "pain_count": 2,
+            "law_count": 0,
+            "vein_count": 0,
+            "telegram_preview": "@AV-SLICE v1 seed=src/cli.rs hash=be1d8c41\n[SYNAPSE|SOFT verify-before-edit] tests/tests.rs[co:12] | exec/mod.rs[out] | src/filesystem.rs[out] | src/filetypes.rs[in] | filter/mod.rs[out] | src/main.rs[in]\n[PAIN|WARN] !fix6(90d) (fix: Remove unneeded workaround…) | src/main.rs[!fix3(90d)]"
+          }
+        },
+        "src/fmt/mod.rs": {
+          "4000": {
+            "silent": false,
+            "estimated_tokens": 85,
+            "synapses": [
+              {
+                "path": "src/exec/mod.rs",
+                "tier": 0,
+                "co_cnt": 4,
+                "cos_bp": 7071,
+                "kind_mask": 6
+              },
+              {
+                "path": "src/cli.rs",
+                "tier": 2,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "src/config.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "src/main.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "src/output.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "src/fmt/input.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              }
+            ],
+            "pain_count": 1,
+            "law_count": 0,
+            "vein_count": 0,
+            "telegram_preview": "@AV-SLICE v1 seed=src/fmt/mod.rs hash=bb5e9c05\n[SYNAPSE|SOFT verify-before-edit] exec/mod.rs[in+co:4] | src/cli.rs[!fix6(90d)<-exec/mod.rs] | src/config.rs[in] | src/main.rs[in] | src/output.rs[in] | fmt/input.rs[out]\n[PAIN|WARN] src/main.rs[!fix3(90d)]"
+          },
+          "5500": {
+            "silent": false,
+            "estimated_tokens": 85,
+            "synapses": [
+              {
+                "path": "src/exec/mod.rs",
+                "tier": 0,
+                "co_cnt": 4,
+                "cos_bp": 7071,
+                "kind_mask": 6
+              },
+              {
+                "path": "src/cli.rs",
+                "tier": 2,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "src/config.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "src/main.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "src/output.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "src/fmt/input.rs",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              }
+            ],
+            "pain_count": 1,
+            "law_count": 0,
+            "vein_count": 0,
+            "telegram_preview": "@AV-SLICE v1 seed=src/fmt/mod.rs hash=bb5e9c05\n[SYNAPSE|SOFT verify-before-edit] exec/mod.rs[in+co:4] | src/cli.rs[!fix6(90d)<-exec/mod.rs] | src/config.rs[in] | src/main.rs[in] | src/output.rs[in] | fmt/input.rs[out]\n[PAIN|WARN] src/main.rs[!fix3(90d)]"
+          }
+        }
+      }
+    },
+    {
+      "label": "httpx",
+      "has_ambervein_truth": false,
+      "build": {
+        "elapsed_ms": 581,
+        "wt_nodes": 90,
+        "wt_edges": 238,
+        "wt_truncated": false,
+        "hist_commits_scanned": 300,
+        "hist_nodes": 60,
+        "hist_edges": 42,
+        "pain_hotspots": 0
+      },
+      "files_tested": 60,
+      "matrix": {
+        "cos_4000_read": {
+          "cos_min_bp": 4000,
+          "mode": "read",
+          "files_tested": 60,
+          "silent_count": 41,
+          "silence_rate_pct": 68.33,
+          "emitted_count": 19,
+          "mean_tokens_all": 22.57,
+          "mean_tokens_emitted": 71.26,
+          "p95_tokens_emitted": 101.0,
+          "max_tokens_emitted": 105,
+          "budget_cap": 220,
+          "budget_violations": 0,
+          "cli_elapsed_ms_p50": 0.0,
+          "cli_elapsed_ms_p95": 0.0,
+          "files_with_cochange": 18,
+          "cochange_edges_total": 37,
+          "files_with_cross_boundary": 12,
+          "cross_boundary_edges_total": 21,
+          "files_with_pain": 0,
+          "files_with_law": 0,
+          "files_with_vein": 0
+        },
+        "cos_4000_edit": {
+          "cos_min_bp": 4000,
+          "mode": "edit",
+          "files_tested": 60,
+          "silent_count": 41,
+          "silence_rate_pct": 68.33,
+          "emitted_count": 19,
+          "mean_tokens_all": 22.57,
+          "mean_tokens_emitted": 71.26,
+          "p95_tokens_emitted": 101.0,
+          "max_tokens_emitted": 105,
+          "budget_cap": 250,
+          "budget_violations": 0,
+          "cli_elapsed_ms_p50": 0.0,
+          "cli_elapsed_ms_p95": 0.0,
+          "files_with_cochange": 18,
+          "cochange_edges_total": 37,
+          "files_with_cross_boundary": 12,
+          "cross_boundary_edges_total": 21,
+          "files_with_pain": 0,
+          "files_with_law": 0,
+          "files_with_vein": 0
+        },
+        "cos_5500_read": {
+          "cos_min_bp": 5500,
+          "mode": "read",
+          "files_tested": 60,
+          "silent_count": 47,
+          "silence_rate_pct": 78.33,
+          "emitted_count": 13,
+          "mean_tokens_all": 14.22,
+          "mean_tokens_emitted": 65.62,
+          "p95_tokens_emitted": 99.0,
+          "max_tokens_emitted": 105,
+          "budget_cap": 220,
+          "budget_violations": 0,
+          "cli_elapsed_ms_p50": 0.0,
+          "cli_elapsed_ms_p95": 0.0,
+          "files_with_cochange": 12,
+          "cochange_edges_total": 16,
+          "files_with_cross_boundary": 9,
+          "cross_boundary_edges_total": 17,
+          "files_with_pain": 0,
+          "files_with_law": 0,
+          "files_with_vein": 0
+        },
+        "cos_5500_edit": {
+          "cos_min_bp": 5500,
+          "mode": "edit",
+          "files_tested": 60,
+          "silent_count": 47,
+          "silence_rate_pct": 78.33,
+          "emitted_count": 13,
+          "mean_tokens_all": 14.22,
+          "mean_tokens_emitted": 65.62,
+          "p95_tokens_emitted": 99.0,
+          "max_tokens_emitted": 105,
+          "budget_cap": 250,
+          "budget_violations": 0,
+          "cli_elapsed_ms_p50": 0.0,
+          "cli_elapsed_ms_p95": 0.0,
+          "files_with_cochange": 12,
+          "cochange_edges_total": 16,
+          "files_with_cross_boundary": 9,
+          "cross_boundary_edges_total": 17,
+          "files_with_pain": 0,
+          "files_with_law": 0,
+          "files_with_vein": 0
+        }
+      },
+      "t4_checks": [],
+      "t4_all_zero_tokens": null,
+      "spot_samples": {
+        "httpx/_client.py": {
+          "4000": {
+            "silent": false,
+            "estimated_tokens": 98,
+            "synapses": [
+              {
+                "path": "httpx/_api.py",
+                "tier": 0,
+                "co_cnt": 4,
+                "cos_bp": 6030,
+                "kind_mask": 6
+              },
+              {
+                "path": "httpx/_config.py",
+                "tier": 0,
+                "co_cnt": 5,
+                "cos_bp": 4545,
+                "kind_mask": 5
+              },
+              {
+                "path": "httpx/_transports/default.py",
+                "tier": 0,
+                "co_cnt": 4,
+                "cos_bp": 4020,
+                "kind_mask": 5
+              },
+              {
+                "path": "httpx/_main.py",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "httpx/__version__.py",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              },
+              {
+                "path": "httpx/_auth.py",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              },
+              {
+                "path": "httpx/_decoders.py",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              },
+              {
+                "path": "httpx/_exceptions.py",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              }
+            ],
+            "pain_count": 0,
+            "law_count": 0,
+            "vein_count": 0,
+            "telegram_preview": "@AV-SLICE v1 seed=httpx/_client.py hash=c28029a7\n[SYNAPSE|SOFT verify-before-edit] httpx/_api.py[in+co:4] | httpx/_config.py[out+co:5] | _transports/default.py[out+co:4] | httpx/_main.py[in] | httpx/__version__.py[out] | httpx/_auth.py[out] | httpx/_decoders.py[out] | httpx/_exceptions.py[out]"
+          },
+          "5500": {
+            "silent": true,
+            "estimated_tokens": 0,
+            "synapses": [],
+            "pain_count": 0,
+            "law_count": 0,
+            "vein_count": 0,
+            "telegram_preview": ""
+          }
+        },
+        "httpx/_decoders.py": {
+          "4000": {
+            "silent": false,
+            "estimated_tokens": 61,
+            "synapses": [
+              {
+                "path": "tests/test_decoders.py",
+                "tier": 1,
+                "co_cnt": 4,
+                "cos_bp": 6666,
+                "kind_mask": 44
+              },
+              {
+                "path": "httpx/_client.py",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "httpx/_models.py",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "httpx/_exceptions.py",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              }
+            ],
+            "pain_count": 0,
+            "law_count": 0,
+            "vein_count": 0,
+            "telegram_preview": "@AV-SLICE v1 seed=httpx/_decoders.py hash=72e4cb18\n[SYNAPSE|SOFT verify-before-edit] tests/test_decoders.py[co:4] | httpx/_client.py[in] | httpx/_models.py[in] | httpx/_exceptions.py[out]"
+          },
+          "5500": {
+            "silent": false,
+            "estimated_tokens": 61,
+            "synapses": [
+              {
+                "path": "tests/test_decoders.py",
+                "tier": 1,
+                "co_cnt": 4,
+                "cos_bp": 6666,
+                "kind_mask": 44
+              },
+              {
+                "path": "httpx/_client.py",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "httpx/_models.py",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 2
+              },
+              {
+                "path": "httpx/_exceptions.py",
+                "tier": 3,
+                "co_cnt": 0,
+                "cos_bp": 0,
+                "kind_mask": 1
+              }
+            ],
+            "pain_count": 0,
+            "law_count": 0,
+            "vein_count": 0,
+            "telegram_preview": "@AV-SLICE v1 seed=httpx/_decoders.py hash=72e4cb18\n[SYNAPSE|SOFT verify-before-edit] tests/test_decoders.py[co:4] | httpx/_client.py[in] | httpx/_models.py[in] | httpx/_exceptions.py[out]"
+          }
+        }
+      }
+    }
+  ]
+}

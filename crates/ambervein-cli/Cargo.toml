@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 readme = "../../README.md"
-description = "AmberVein CLI and 20-tool local MCP server"
+description = "AmberVein CLI and ultra-slim 8-tool local MCP server"
 
 [[bin]]
 name = "ambervein-cli"

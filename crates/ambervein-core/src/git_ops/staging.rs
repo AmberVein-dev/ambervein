@@ -11,7 +11,7 @@ use super::cmd::{
 use super::make_git_cmd;
 use super::workspace::{inspect_git_workspace, GitFileKind, GitWorkspaceSnapshot};
 use crate::models::Project;
-use crate::scanner::{is_path_locked, rel_is_within as rel_is_within_path, resolve_node_path};
+use crate::scanner::{rel_is_within as rel_is_within_path, resolve_node_path};
 use crate::store::StoreError;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashSet};
@@ -31,8 +31,6 @@ pub struct GitStageResult {
     pub blocked_by_large_files: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub large_file_report: Option<GitLargeFileReport>,
-    #[serde(default)]
-    pub locked_violations: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<GitWorkspaceSnapshot>,
     pub message: String,
@@ -68,29 +66,6 @@ pub struct GitCommitResult {
     #[serde(default)]
     pub bound_review_ids: Vec<String>,
     pub message: String,
-}
-
-fn collect_locked_violations_for_paths(
-    project: &Project,
-    requested_paths: &[String],
-    workspace: &GitWorkspaceSnapshot,
-) -> Vec<String> {
-    let mut set: BTreeSet<String> = BTreeSet::new();
-    for f in &workspace.files {
-        if requested_paths
-            .iter()
-            .any(|rp| rel_is_within_path(&f.path, rp))
-            && is_path_locked(&f.path, &project.human_locked_nodes)
-        {
-            set.insert(f.path.clone());
-        }
-    }
-    for rp in requested_paths {
-        if is_path_locked(rp, &project.human_locked_nodes) {
-            set.insert(rp.clone());
-        }
-    }
-    set.into_iter().collect()
 }
 
 fn list_repo_staged_partition(
@@ -373,9 +348,6 @@ pub fn stage_git_paths(
         )));
     }
 
-    let locked_violations =
-        collect_locked_violations_for_paths(project, &normalized_paths, &workspace_before);
-
     // Step 5 large-file safety check BEFORE mutating the Git index (never modifies .gitignore).
     // Filter strictly to unstaged non-deleted dirty files under the requested paths so clean,
     // already-committed large files in a directory do not falsely block staging small edits.
@@ -409,7 +381,6 @@ pub fn stage_git_paths(
             staged: false,
             blocked_by_large_files: true,
             large_file_report: Some(report),
-            locked_violations,
             workspace: None,
             message: format!(
                 "Staging paused: detected {} large file(s) (>= 10 MB) not tracked by Git LFS.",
@@ -433,14 +404,11 @@ pub fn stage_git_paths(
     }
 
     let workspace_after = inspect_git_workspace(project);
-    let final_locked =
-        collect_locked_violations_for_paths(project, &normalized_paths, &workspace_after);
 
     Ok(GitStageResult {
         staged: true,
         blocked_by_large_files: false,
         large_file_report: Some(report),
-        locked_violations: final_locked,
         workspace: Some(workspace_after),
         message: format!("Staged {} path(s).", normalized_paths.len()),
     })
@@ -557,14 +525,11 @@ pub fn unstage_git_paths(
     }
 
     let workspace_after = inspect_git_workspace(project);
-    let locked_violations =
-        collect_locked_violations_for_paths(project, &reset_paths, &workspace_after);
 
     Ok(GitStageResult {
         staged: false,
         blocked_by_large_files: false,
         large_file_report: None,
-        locked_violations,
         workspace: Some(workspace_after),
         message: format!("Unstaged {} path(s).", normalized_paths.len()),
     })

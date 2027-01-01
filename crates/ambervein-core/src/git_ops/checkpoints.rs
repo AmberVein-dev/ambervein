@@ -384,7 +384,6 @@ pub fn scan_git_large_files(
         &String::from_utf8_lossy(&status_out.stdout),
         &ctx.prefix,
         &HashMap::new(),
-        &[],
     );
     let untracked_set: HashSet<String> = parsed_status
         .files
@@ -792,7 +791,7 @@ pub fn list_git_checkpoints(
         .filter(|o| o.status.success())
         .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
         .unwrap_or_default();
-    let parsed_status = parse_porcelain_v2_z(&status_stdout, &ctx.prefix, &HashMap::new(), &[]);
+    let parsed_status = parse_porcelain_v2_z(&status_stdout, &ctx.prefix, &HashMap::new());
 
     let head_hash = read_head_commit_hash(root);
     let head_short = head_hash
@@ -961,7 +960,6 @@ pub fn create_git_checkpoint(
             &String::from_utf8_lossy(&status_out.stdout),
             &ctx.prefix,
             &HashMap::new(),
-            &[],
         );
         if parsed.files.iter().any(|f| f.kind == GitFileKind::Conflicted) {
             return Err(StoreError::RuleViolation(
@@ -1196,7 +1194,6 @@ pub fn restore_git_checkpoint(
                 &String::from_utf8_lossy(&status_out.stdout),
                 &ctx.prefix,
                 &HashMap::new(),
-                &[],
             );
             if parsed.files.iter().any(|f| f.kind == GitFileKind::Conflicted) {
                 return Err(StoreError::RuleViolation(

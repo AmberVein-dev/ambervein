@@ -162,16 +162,6 @@ pub fn resolve_display_alias_for_locale(
     infer_builtin_alias_for_locale(name, relative_path, is_dir, locale)
 }
 
-/// Legacy compatibility helper (defaults to Chinese dictionary for callers not yet passing locale).
-pub fn resolve_display_alias(
-    custom_aliases: &HashMap<String, String>,
-    relative_path: &str,
-    name: &str,
-    is_dir: bool,
-) -> Option<String> {
-    resolve_display_alias_for_locale(custom_aliases, relative_path, name, is_dir, Some("zh-CN"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

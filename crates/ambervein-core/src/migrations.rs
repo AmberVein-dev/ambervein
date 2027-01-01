@@ -68,6 +68,7 @@ fn migrate_store_inner(
         match current {
             0 => migrate_v0_to_v1(data),
             1 => migrate_v1_to_v2(data),
+            2 => migrate_v2_to_v3(data),
             other => {
                 return Err(StoreError::RuleViolation(format!(
                     "No migration path from schema version {}",
@@ -168,6 +169,11 @@ fn migrate_v1_to_v2(data: &mut StoreData) {
     }
 }
 
+/// v2 -> v3:
+/// - Three-locks-to-one cleanup: retired `human_locked_nodes` and `change_notices`
+///   (unknown legacy JSON keys are silently stripped on deserialize and omitted on write).
+fn migrate_v2_to_v3(_data: &mut StoreData) {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,8 +200,6 @@ mod tests {
             custom_fields: HashMap::new(),
             node_parent_overrides: HashMap::new(),
             node_orders: HashMap::new(),
-            human_locked_nodes: vec![],
-            change_notices: vec![],
             node_aliases: HashMap::new(),
             virtual_nodes: vec![],
             hidden_nodes: vec![],
@@ -229,7 +233,7 @@ mod tests {
         assert_eq!(outcome.from_version, CURRENT_SCHEMA_VERSION);
         assert_eq!(outcome.to_version, CURRENT_SCHEMA_VERSION);
         assert!(outcome.backup_path.is_none());
-        assert!(!tmp.join("ambervein_store.v2.bak.json").exists());
+        assert!(!tmp.join(format!("ambervein_store.v{}.bak.json", CURRENT_SCHEMA_VERSION)).exists());
 
         let _ = fs::remove_dir_all(&tmp);
     }
@@ -358,6 +362,60 @@ mod tests {
         assert!(mem_outcome.migrated);
         assert!(mem_outcome.backup_path.is_none());
         assert_eq!(mem_data.schema_version, CURRENT_SCHEMA_VERSION);
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn v2_to_v3_deserializes_legacy_locked_nodes_and_change_notices_and_creates_v2_backup() {
+        let tmp = std::env::temp_dir().join(format!("ambervein_mig_v2_{}", Uuid::new_v4()));
+        fs::create_dir_all(&tmp).unwrap();
+        let store_path = tmp.join("ambervein_store.json");
+        let legacy_v2_json = r#"{
+            "schema_version": 2,
+            "projects": [{
+                "id": "p-v2",
+                "name": "LegacyV2",
+                "root_path": ".",
+                "template_id": "software_dev",
+                "description": "",
+                "created_at": "2026-01-01T00:00:00Z",
+                "updated_at": "2026-01-01T00:00:00Z",
+                "ignore_patterns": [".git", ".ambervein"],
+                "stages": [],
+                "reviews": [],
+                "todos": [],
+                "version_finals": {},
+                "node_stage_links": {},
+                "node_notes": {},
+                "custom_fields": {},
+                "human_locked_nodes": ["src/core.rs"],
+                "change_notices": [{
+                    "id": "chg-dead1234",
+                    "action": "move_node",
+                    "actor": "human",
+                    "node_path": "src/a.rs",
+                    "from_parent": "src",
+                    "to_parent": "",
+                    "summary": "legacy notice",
+                    "status": "pending_agent_ack",
+                    "created_at": "2026-01-01T00:00:00Z"
+                }]
+            }]
+        }"#;
+        fs::write(&store_path, legacy_v2_json).unwrap();
+
+        let mut data: StoreData = serde_json::from_str(legacy_v2_json).unwrap();
+        assert_eq!(data.schema_version, 2);
+        let outcome = migrate_store_if_needed(&mut data, &store_path).unwrap();
+        assert!(outcome.migrated);
+        assert_eq!(outcome.from_version, 2);
+        assert_eq!(outcome.to_version, 3);
+        assert_eq!(outcome.backup_path, Some(tmp.join("ambervein_store.v2.bak.json")));
+        assert_eq!(data.schema_version, 3);
+        let reserialized = serde_json::to_string(&data).unwrap();
+        assert!(!reserialized.contains("human_locked_nodes"));
+        assert!(!reserialized.contains("change_notices"));
 
         let _ = fs::remove_dir_all(&tmp);
     }

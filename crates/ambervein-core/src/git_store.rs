@@ -1,7 +1,7 @@
 use crate::models::{
-    ArchGuardrail, BusinessStage, CausalVein, ChangeNotice, GuardrailChangeEntry, IdeSyncConfig,
-    NodeLink, NodeRole, Project, ReviewRecord, SubCanvas, TodoItem, VirtualNode,
-    CURRENT_SCHEMA_VERSION, GUARDRAIL_CHANGELOG_LIMIT,
+    ArchGuardrail, BusinessStage, CausalVein, GuardrailChangeEntry, IdeSyncConfig, NodeLink,
+    NodeRole, Project, ReviewRecord, SubCanvas, TodoItem, VirtualNode, CURRENT_SCHEMA_VERSION,
+    GUARDRAIL_CHANGELOG_LIMIT,
 };
 use crate::storage_lock::FileLockGuard;
 use crate::store::StoreError;
@@ -76,10 +76,6 @@ struct GitCanvasData {
     node_parent_overrides: BTreeMap<String, String>,
     #[serde(default)]
     node_orders: BTreeMap<String, Vec<String>>,
-    #[serde(default)]
-    human_locked_nodes: Vec<String>,
-    #[serde(default)]
-    change_notices: Vec<ChangeNotice>,
     #[serde(default)]
     node_aliases: BTreeMap<String, String>,
     #[serde(default)]
@@ -196,7 +192,11 @@ pub(crate) fn git_store_watch_signature(root_path: &Path) -> Option<u64> {
     }
     let mut hash = FNV1A_OFFSET_BASIS;
     let mut found_any = false;
-    for name in TRACKED_FILES {
+    for name in TRACKED_FILES
+        .iter()
+        .copied()
+        .chain(["guardrail_inbox.json", "vein_anchors.json"])
+    {
         let p = dir.join(name);
         if let Ok(meta) = fs::metadata(&p) {
             found_any = true;
@@ -220,6 +220,19 @@ pub(crate) fn git_store_watch_signature(root_path: &Path) -> Option<u64> {
 
 /// Load a full `Project` from `<root_path>/.ambervein/`, binding the local `root_path`.
 pub fn load_project_from_git_store(root_path: &Path) -> Result<Project, StoreError> {
+    load_project_from_git_store_impl(root_path, true)
+}
+
+/// Lock-free read-only loader for latency-critical hooks (`--hook-stdin`): never acquires or
+/// creates `.ambervein/.lock`.
+pub(crate) fn load_project_from_git_store_lockfree(root_path: &Path) -> Result<Project, StoreError> {
+    load_project_from_git_store_impl(root_path, false)
+}
+
+fn load_project_from_git_store_impl(
+    root_path: &Path,
+    acquire_shared_lock: bool,
+) -> Result<Project, StoreError> {
     let dir = git_store_dir(root_path);
     if !dir.join(FILE_PROJECT).is_file() {
         return Err(StoreError::RuleViolation(format!(
@@ -228,7 +241,11 @@ pub fn load_project_from_git_store(root_path: &Path) -> Result<Project, StoreErr
         )));
     }
 
-    let _lock = FileLockGuard::lock_shared(&dir.join(FILE_LOCK))?;
+    let _lock = if acquire_shared_lock {
+        Some(FileLockGuard::lock_shared(&dir.join(FILE_LOCK))?)
+    } else {
+        None
+    };
 
     if dir.join(FILE_SCHEMA).is_file() {
         let schema: GitSchemaMeta = read_json_file(&dir.join(FILE_SCHEMA))?;
@@ -277,8 +294,6 @@ pub fn load_project_from_git_store(root_path: &Path) -> Result<Project, StoreErr
         custom_fields: btree_to_hash(meta.custom_fields),
         node_parent_overrides: btree_to_hash(canvas.node_parent_overrides),
         node_orders: canvas.node_orders.into_iter().collect(),
-        human_locked_nodes: canvas.human_locked_nodes,
-        change_notices: canvas.change_notices,
         node_aliases: btree_to_hash(canvas.node_aliases),
         virtual_nodes: canvas.virtual_nodes,
         hidden_nodes: canvas.hidden_nodes,
@@ -360,8 +375,6 @@ pub fn parse_project_from_git_store_blobs(
         custom_fields: btree_to_hash(meta.custom_fields),
         node_parent_overrides: btree_to_hash(canvas.node_parent_overrides),
         node_orders: canvas.node_orders.into_iter().collect(),
-        human_locked_nodes: canvas.human_locked_nodes,
-        change_notices: canvas.change_notices,
         node_aliases: btree_to_hash(canvas.node_aliases),
         virtual_nodes: canvas.virtual_nodes,
         hidden_nodes: canvas.hidden_nodes,
@@ -494,10 +507,6 @@ fn save_project_to_git_store_inner(
     let mut reviews = project.reviews.clone();
     reviews.sort_by(|a, b| b.created_at.cmp(&a.created_at).then_with(|| a.id.cmp(&b.id)));
 
-    let mut human_locked_nodes = project.human_locked_nodes.clone();
-    human_locked_nodes.sort();
-    human_locked_nodes.dedup();
-
     let mut hidden_nodes = project.hidden_nodes.clone();
     hidden_nodes.sort();
     hidden_nodes.dedup();
@@ -545,9 +554,6 @@ fn save_project_to_git_store_inner(
         ide_sync,
     };
 
-    let mut change_notices = project.change_notices.clone();
-    change_notices.sort_by(|a, b| a.created_at.cmp(&b.created_at).then_with(|| a.id.cmp(&b.id)));
-
     let canvas = GitCanvasData {
         version_finals: hash_to_btree(&project.version_finals),
         node_stage_links: hash_to_btree(&project.node_stage_links),
@@ -558,8 +564,6 @@ fn save_project_to_git_store_inner(
             .iter()
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect(),
-        human_locked_nodes,
-        change_notices,
         node_aliases: hash_to_btree(&project.node_aliases),
         virtual_nodes,
         hidden_nodes,
@@ -714,8 +718,6 @@ mod tests {
             custom_fields: HashMap::new(),
             node_parent_overrides: HashMap::new(),
             node_orders: HashMap::new(),
-            human_locked_nodes: vec![],
-            change_notices: vec![],
             node_aliases: HashMap::new(),
             virtual_nodes: vec![],
             hidden_nodes: vec![],
@@ -804,7 +806,7 @@ mod tests {
         let todos_json_bytes_1 = fs::read(git_store_dir(&tmp).join(FILE_TODOS)).unwrap();
         let schema_json: GitSchemaMeta =
             read_json_file(&git_store_dir(&tmp).join(FILE_SCHEMA)).unwrap();
-        assert_eq!(schema_json.schema_version, 2);
+        assert_eq!(schema_json.schema_version, CURRENT_SCHEMA_VERSION);
 
         let loaded = load_project_from_git_store(&tmp).unwrap();
         assert_eq!(loaded.todos.len(), 1);
@@ -941,7 +943,6 @@ mod tests {
             }],
             color: Some("#f59e0b".to_string()),
             pin_to_ide_rules: true,
-            human_locked: false,
             created_at: "2026-06-01T00:00:00Z".to_string(),
             updated_at: "2026-06-01T00:00:00Z".to_string(),
         });
@@ -1194,7 +1195,6 @@ mod tests {
             forbidden_patterns: vec![],
             origin: GuardrailOrigin::HumanLocked,
             supersedes: vec![],
-            retire_proposal: None,
             created_at: "2026-01-01T00:00:00Z".to_string(),
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         }];
@@ -1228,7 +1228,6 @@ mod tests {
         fs::write(dir.join(FILE_GITIGNORE), "# user custom\n.lock\n*.tmp\n").unwrap();
 
         let mut project = sample_git_project(&tmp);
-        project.human_locked_nodes = vec!["z.rs".into(), "a.rs".into(), "a.rs".into()];
         project.hidden_nodes = vec!["b.rs".into(), "a.rs".into(), "b.rs".into()];
         project.node_roles.insert("normal.rs".into(), NodeRole::Normal);
         project.node_roles.insert("conv.rs".into(), NodeRole::Converge);
@@ -1285,7 +1284,6 @@ mod tests {
         );
 
         let loaded = load_project_from_git_store(&tmp).unwrap();
-        assert_eq!(loaded.human_locked_nodes, vec!["a.rs", "z.rs"]);
         assert_eq!(loaded.hidden_nodes, vec!["a.rs", "b.rs"]);
         assert!(!loaded.node_roles.contains_key("normal.rs"));
         assert_eq!(loaded.node_roles.get("conv.rs"), Some(&NodeRole::Converge));

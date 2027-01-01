@@ -65,11 +65,11 @@ impl ProjectStore {
                     todo_count: p.todos.len(),
                     todo_done_count: p.todos.iter().filter(|t| t.status == TodoStatus::Done).count(),
                     review_count: p.reviews.len(),
-                    pending_change_count: p.change_notices.len(),
                     playable_entry,
                     git_branch,
                     git_dirty_count,
                     git_sync_enabled: p.git_sync_enabled,
+                    needs_cold_start: p.arch_guardrails.is_empty() && p.causal_veins.is_empty(),
                     updated_at: p.updated_at,
                 }
             })
@@ -124,7 +124,7 @@ impl ProjectStore {
             guard.git_sigs.remove(&id);
         }
         let updated = find_mut(&mut guard.projects, project_id)?.clone();
-        self.persist_for_project(&mut guard, &updated.id)?;
+        self.persist_for_project_by_id(&mut guard, &updated.id)?;
         Ok(updated)
     }
 
@@ -212,8 +212,6 @@ impl ProjectStore {
                 custom_fields: default_custom_fields_for_locale(&template_id, locale),
                 node_parent_overrides: Default::default(),
                 node_orders: Default::default(),
-                human_locked_nodes: Vec::new(),
-                change_notices: Vec::new(),
                 node_aliases: Default::default(),
                 virtual_nodes: Vec::new(),
                 hidden_nodes: Vec::new(),
@@ -232,7 +230,7 @@ impl ProjectStore {
         };
 
         guard.projects.push(project.clone());
-        self.persist_for_project(&mut guard, &project.id)?;
+        self.persist_for_project_by_id(&mut guard, &project.id)?;
         Ok(project)
     }
 
@@ -249,7 +247,7 @@ impl ProjectStore {
         }
         p.updated_at = Utc::now().to_rfc3339();
         let updated = p.clone();
-        self.persist_for_project(&mut guard, &updated.id)?;
+        self.persist_for_project_by_id(&mut guard, &updated.id)?;
         Ok(updated)
     }
 
@@ -263,7 +261,7 @@ impl ProjectStore {
         p.custom_fields = custom_fields;
         p.updated_at = Utc::now().to_rfc3339();
         let updated = p.clone();
-        self.persist_for_project(&mut guard, &updated.id)?;
+        self.persist_for_project_by_id(&mut guard, &updated.id)?;
         Ok(updated)
     }
 
@@ -381,7 +379,7 @@ impl ProjectStore {
         let res = purge_orphan_metadata(p).map_err(StoreError::RuleViolation)?;
         if res.purged_count > 0 {
             p.updated_at = Utc::now().to_rfc3339();
-            self.persist_for_project(&mut guard, &target_id)?;
+            self.persist_for_project_by_id(&mut guard, &target_id)?;
         }
         Ok(res)
     }
