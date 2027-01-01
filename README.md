@@ -12,9 +12,9 @@ An agent can edit 15 files in two minutes and pass every unit test, while a flat
 - **Clear Human Review Cockpit (Free, 100% Offline Desktop)**: Translate live diffs into Feature Flows, press `X` for AI X-Ray to inspect the exact 1–2 hop context fed to the agent, and review a pre-commit handoff brief.
 - **Targeted Protection Without Slowing Refactors**: Lock only 5–12 load-bearing invariants (`human_locked`; leave exploration zones open for clean refactoring), enforced deterministically in milliseconds via the Apache-2.0 Rust core (`ambervein-core`) and an ultra-slim 8-tool MCP / CLI (`ambervein-cli`, `9,540 B`).
 
-![AmberVein 5-Act Cold-Start Evolution](./docs/assets/cold-start-evolution.gif)
+![AmberVein Cold-Start Denoise & Milestone Convergence](./docs/assets/cold-start-evolution.gif)
 
-*5-act live evolution on `sharkdp/fd`: cold-start discovery → curated causal spines → deterministic 2-hop blast-radius spotlight → mechanical L2 diff blocker & single-hunk rollback → preview-before-write IDE sync.*
+*Cold-start on `sharkdp/fd` (`v1.1.0`): raw 76-file physical tree → denoised semantic core skeleton, 3 Feature Flows, and a live Milestone Converge Gate with 1–2 hop impact radar.*
 
 ---
 
@@ -26,7 +26,7 @@ An agent can edit 15 files in two minutes and pass every unit test, while a flat
 - **See whether the handoff is safe (`AiHandoffBriefCard`)**: Combines L1/L2 mechanical status, 1-second 3-tier collision resolution, and collapsible doc/coverage advisories right in the Commit/Archive view.
 - **Dual-Mode Feature Flows (`Overview` vs. `Engineering`)**: Default **Overview** mode distills 3–6 end-to-end user feature backbones into 4–6 plain-language steps across 5 structural layouts (`logic`, `bilateral`, `vertical_axis`, `horizontal_axis`, `fishbone`), folding helper files cleanly; switch to **Engineering** mode anytime for full `path#symbol` verification rates and zero-token BACE-Lite `[DRIFT?]` signals.
 
-![AmberVein Causal Vein Map and 2-Hop Impact Spotlight](./docs/assets/vein-map-spotlight-en.png)
+![AmberVein AI X-Ray and Feature Flow Spotlight](./docs/assets/xray-and-feature-flow-en.gif)
 
 ### 2. Don't Trust AI Placebo Summaries — Catch Violations Deterministically in Rust
 Asking an LLM to review its own diff produces polite placebo reports. AmberVein runs an **anti-placebo dual-layer model**: humans lock 5–12 load-bearing invariants as `human_locked` (the **single human lock** across AmberVein — unprotected modules stay free exploration zones where AI refactors boldly without legacy patches), and Rust enforces a **4-Level Git Diff Audit** in milliseconds (workspace, `--staged`, and `--commit`, zero LLM tokens):
@@ -34,12 +34,17 @@ Asking an LLM to review its own diff produces polite placebo reports. AmberVein 
 - **L2 (High, blocking)**: added `+` diff lines (including adjacent 2-line wraps) hitting literal or `re:<regex>` forbidden patterns, shown inline with a plain-language failure explanation, **one-click single-hunk rollback**, or 1-second 3-tier collision resolution.
 - **L3 / L4 (Advisory, non-blocking)**: anchor file touched or cross-scope drift outside active todos (with `HEAD+diff` fingerprint-bound local acknowledgement), plus zero-token **Doc-Drift** and uncovered-module reminders.
 
-![AmberVein Guardrail L2 Mechanical Diff Blocker](./docs/assets/guardrail-audit-l2-en.png)
+![AmberVein Guardrail L2 Mechanical Diff Blocker & Single-Hunk Rollback](./docs/assets/guardrail-l2-rollback-en.gif)
 
 ### 3. Human Sovereignty First — Preview-Before-Write Sync to Every AI IDE
-AI agents can draft veins, run `discover` to rank candidate anchors, or queue replacement drafts into the **Guardrail Focus Deck** (`guardrail(action="propose", supersedes=[...])`) — **they can never lock, edit, delete, or unlock a `human_locked` Architecture Guardrail** (enforced by compile-time `HumanApprovalSeal` and `ChangeActor::Agent`). Once you approve rules in the cockpit, **Compile-to-IDE** compiles only fresh locked guardrails and a compact L1 vein index into Cursor `.mdc` (with per-vein `globs`), `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, or `.agents/rules/ambervein-guardrails.md` inside managed blocks — always showing a full read-only Diff preview first and defaulting to `.git/info/exclude` so your team repo stays clean. Pair it with the Kanban **AI Claim Center** (atomic CAS task claiming + `occupied_paths` collision filter) and a read-only **Vein Map Time Machine**.
+AI agents can draft veins, run `discover` to rank candidate anchors, or queue replacement drafts into the **Guardrail Focus Deck** (`guardrail(action="propose", supersedes=[...])`) — **they can never lock, edit, delete, or unlock a `human_locked` Architecture Guardrail** (enforced by compile-time `HumanApprovalSeal` and `ChangeActor::Agent`). Once you approve rules in the cockpit, **Compile-to-IDE** compiles only fresh locked guardrails and a compact L1 vein index into Cursor `.mdc` (with per-vein `globs`), `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, or `.agents/rules/ambervein-guardrails.md` inside managed blocks — always showing a full read-only Diff preview first and defaulting to `.git/info/exclude` so your team repo stays clean.
 
 ![AmberVein Human Sovereignty and Preview-Before-Write IDE Sync](./docs/assets/guardrails-ide-sync-en.png)
+
+### 4. Task Board with Bound Living Plans, Final Reviews & Git Commit Traceability
+Complex tasks are not isolated Kanban titles. On the **Task Board** (with atomic CAS claiming and `occupied_paths` collision filtering for multi-agent work), any task can carry a bound **Living Plan** so new AI sessions inherit the agreed design automatically. Once completed, one click promotes the Living Plan in place to a **Final Review** and automatically links it to the latest Git HEAD commit — connecting plans, tasks, review verdicts, and exact Git diffs into one auditable trail alongside the read-only **Vein Map Time Machine**.
+
+![AmberVein Task Board Living Plan to Final Review & Git Commit](./docs/assets/kanban-review-commit-en.gif)
 
 ---
 

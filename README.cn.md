@@ -12,9 +12,9 @@ AI 两分钟改完 15 个文件、单测全绿，但扁平的 Git Diff 很难一
 - **让人看懂 AI**：免费、100% 本地离线的原生桌面端，用改动概览、按 `X` 一键透视（AI X-Ray）和提交交差简报看清 AI 改了什么、看到了什么、交差靠不靠谱。
 - **拦住越界不束手**：全仓只锁定 5–12 条核心防线（`human_locked`，未保护探索区放手重构），改完由开源 Apache-2.0 Rust 核心（`ambervein-core`）与 8 工具精简 MCP / CLI（`ambervein-cli`，`9,540 B`）毫秒级做 L1/L2 校验。
 
-![橙脉 5 幕冷启动演进演示](./docs/assets/cold-start-evolution-zh.gif)
+![橙脉冷启动全仓降噪与收束节点演进](./docs/assets/cold-start-evolution-zh.gif)
 
-*在第三方开源 Rust 仓库 `sharkdp/fd` 上的 5 幕实机演进：冷启动静态初筛 → 沉淀中文因果脉络 → 2 跳下游影响面聚光灯 → L2 机械触线阻断与单 Hunk 回滚 → 预览授权同步到所有 AI IDE。*
+*在第三方开源 Rust 仓库 `sharkdp/fd` 上（`v1.1.0`）：原始 76 文件物理目录树 → 一键降噪聚焦核心语义骨架、沉淀功能链路与右翼里程碑收束节点，并实时高亮 1–2 跳影响面。*
 
 ---
 
@@ -26,7 +26,7 @@ AI 两分钟改完 15 个文件、单测全绿，但扁平的 Git Diff 很难一
 - **看懂「AI 交差靠不靠谱」（`AiHandoffBriefCard`）**：在提交/存档页一站式汇集 L1/L2 机械红绿灯、撞线 1 秒三档闭环与可折叠文档/未纳管模块提醒。
 - **功能链路双模式（概览 × 工程）**：默认**概览模式**按用户可见功能把 3–6 条主干凝练为 4–6 步大白话（支持 `logic` / `bilateral` / `vertical_axis` / `horizontal_axis` / `fishbone` 5 种布局），自动折叠内部辅助文件；一键切**工程模式**即可看齐 `path#symbol` 验真率与零 Token BACE-Lite `[DRIFT?]` 语义漂移提示。
 
-![橙脉因果脉络与 2 跳下游影响面聚光灯](./docs/assets/vein-map-spotlight-zh.png)
+![橙脉 AI 上下文透视与功能链路双模式演示](./docs/assets/xray-and-feature-flow-zh.gif)
 
 ### 2. 不信 AI 的“安慰剂自评”，用 Rust 零 Token 机械抓包
 让 AI 自己总结“我改得没问题”本质上是概率模型自我背书。橙脉采用**反安慰剂双层可信模型**：全软件收口为唯一一把保护锁——人类只锁定 5–12 条高沉没成本承重墙红线（`human_locked`，未保护探索区鼓励 AI 大胆重构、不叠补丁），改完代码由 Rust 毫秒级跑完 **L1–L4 四级 Git Diff 审计**（支持工作区、`--staged` 与 `--commit`，全程 0 LLM Token）：
@@ -34,12 +34,17 @@ AI 两分钟改完 15 个文件、单测全绿，但扁平的 Git Diff 很难一
 - **L2（High，阻断）**：Diff 新增行（含相邻 2 行换行防绕过扫描）命中字面量或 `re:<正则>` 禁区模式，页面直接亮红灯、用人话提示**「AI 忘了会出什么事故」**，支持**单 Hunk 一键撤回**或 **1 秒三档安全闭环**。
 - **L3 / L4（Warning / Info，非阻断审校提示）**：触碰锁定文件本身或跨活跃待办作用域越界（支持绑定 `HEAD+diff` 本地指纹放行），并配套确定性**文档漂移雷达**与未纳管核心模块提醒。
 
-![橙脉 L2 护栏审计机械阻断与单块回滚](./docs/assets/guardrail-audit-l2-zh.png)
+![橙脉 L2 护栏审计机械阻断与单块回滚演示](./docs/assets/guardrail-l2-rollback-zh.gif)
 
 ### 3. 人类掌握主权，规则预览后透明同步到所有 AI IDE
-AI 可以通过 `discover` 初筛候选锚点、起草脉络或调用 `guardrail(action="propose", supersedes=[...])` 将探索毕业草案递交进 **护栏审校 Focus Deck**，但**永远无权自锁、改写、删除或解锁任何 `human_locked` 架构护栏**（由编译期 `HumanApprovalSeal` 与 `ChangeActor::Agent` 强制隔离）。人类拍板锁定后，**Compile-to-IDE** 仅将新鲜存活的锁定红线与紧凑 L1 热索引编译到 Cursor `.mdc`（按脉络精确 `globs`）、`CLAUDE.md`、`AGENTS.md`、`GEMINI.md` 或 `.agents/rules/ambervein-guardrails.md` 受控区块——落盘前必须先看完整只读 Diff 预览，默认写入 `.git/info/exclude` 零污染团队仓库。配合看板 **AI 接取中心**（原子 CAS 领单 + `occupied_paths` 路径撞车筛选）与只读**图谱时光机**，多 Agent 并行也能井然有序。
+AI 可以通过 `discover` 初筛候选锚点、起草脉络或调用 `guardrail(action="propose", supersedes=[...])` 将探索毕业草案递交进 **护栏审校 Focus Deck**，但**永远无权自锁、改写、删除或解锁任何 `human_locked` 架构护栏**（由编译期 `HumanApprovalSeal` 与 `ChangeActor::Agent` 强制隔离）。人类拍板锁定后，**Compile-to-IDE** 仅将新鲜存活的锁定红线与紧凑 L1 热索引编译到 Cursor `.mdc`（按脉络精确 `globs`）、`CLAUDE.md`、`AGENTS.md`、`GEMINI.md` 或 `.agents/rules/ambervein-guardrails.md` 受控区块——落盘前必须先看完整只读 Diff 预览，默认写入 `.git/info/exclude` 零污染团队仓库。
 
 ![橙脉人类主权与 Compile-to-IDE 落盘前只读预览](./docs/assets/guardrails-ide-sync-zh.png)
+
+### 4. 任务看板随身活方案、原地升格正式评审并关联 Git 提交
+复杂任务不是孤立的待办标题。**任务看板**（支持多 Agent 原子 CAS 领单与 `occupied_paths` 路径冲突筛选）允许为任务绑定一份完整的**随身活方案（Living Plan）**，切新对话让 AI 续接时自动带入已拍板的设计正文；任务完工后，一键即可将活方案原地**升格为正式评审（Final Review）**并自动吸附绑定最新 Git HEAD 提交，把方案依据、任务状态、评审结论与精确 Commit Diff 串成一条可回溯证据链（同时配套只读**图谱时光机**回放项目演进）。
+
+![橙脉任务看板随身活方案升格正式评审并关联 Git 提交演示](./docs/assets/kanban-review-commit-zh.gif)
 
 ---
 
