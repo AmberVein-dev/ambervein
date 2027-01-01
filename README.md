@@ -97,7 +97,11 @@ Across `AmberVein` (Rust + Tauri + React) and 3 third-party OSS repos (`honojs/h
 
 ## Quick Start & Building from Source
 
-- **Desktop App & Prebuilt CLI (Recommended)**: Download the **Windows** desktop installer (`.exe` / `.msi`) or standalone cross-platform `ambervein-cli` archive (**Windows / macOS / Linux**) from GitHub Releases and verify `SHA256SUMS.txt` (see [SECURITY.md](./SECURITY.md)).
+- **Install Open-Source CLI & 8-Tool MCP via Cargo ([crates.io](https://crates.io/crates/ambervein-cli))**:
+  ```bash
+  cargo install ambervein-cli
+  ```
+- **Desktop App & Prebuilt Binaries**: Download the **Windows** desktop installer (`.exe` / `.msi`) or standalone cross-platform `ambervein-cli` archive (**Windows / macOS / Linux**) from GitHub Releases and verify `SHA256SUMS.txt` (see [SECURITY.md](./SECURITY.md)).
 - **10-Second Day-0 Tryout (Zero Config, Zero Ledger)**:
   ```bash
   # Build OS-isolated offline Agent Context Graph cache (0 files written to your repo)

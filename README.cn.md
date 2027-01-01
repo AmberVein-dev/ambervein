@@ -97,7 +97,11 @@ AI 可以通过 `discover` 初筛候选锚点、起草脉络或调用 `guardrail
 
 ## 快速开始与源码构建
 
-- **桌面端与预编译 CLI（推荐）**：从 GitHub Releases 下载 **Windows** 桌面安装包（`.exe` / `.msi`）或全平台独立 `ambervein-cli` 归档（**Windows / macOS / Linux**），并按 [SECURITY.md](./SECURITY.md#简体中文安全策略与零外联透明清单) 核对 `SHA256SUMS.txt`。
+- **一行命令安装开源 CLI 与 8 工具 MCP（[crates.io](https://crates.io/crates/ambervein-cli)）**：
+  ```bash
+  cargo install ambervein-cli
+  ```
+- **桌面端与预编译二进制**：从 GitHub Releases 下载 **Windows** 桌面安装包（`.exe` / `.msi`）或全平台独立 `ambervein-cli` 归档（**Windows / macOS / Linux**），并按 [SECURITY.md](./SECURITY.md#简体中文安全策略与零外联透明清单) 核对 `SHA256SUMS.txt`。
 - **10 秒零配置 Day-0 体验（无需登记台账、零污染仓库）**：
   ```bash
   # 在 OS 隔离缓存目录构建当前仓库的离线隐性依赖网（0 文件写入你的仓库）
