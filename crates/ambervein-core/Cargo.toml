@@ -5,8 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+documentation = "https://github.com/AmberVein-dev/ambervein#readme"
 readme = "../../README.md"
-description = "AmberVein deterministic core engine for codebase mapping, architecture guardrails, and review workbench"
+description = "AmberVein deterministic offline core engine for Day-0 context graphs, architecture guardrails, and causal veins"
+keywords = ["ai", "mcp", "git", "guardrails", "architecture"]
+categories = ["development-tools"]
 
 [dependencies]
 base64 = "0.22"
