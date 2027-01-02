@@ -3347,6 +3347,49 @@
             schema::MCP_SCHEMA_MAX_WIRE_BYTES
         );
 
+        // Verify all 8 tools declare explicit boolean MCP ToolAnnotations (4 standard hints)
+        for t in arr {
+            let name = t["name"].as_str().unwrap();
+            let ann = t["annotations"]
+                .as_object()
+                .unwrap_or_else(|| panic!("tool '{}' missing annotations object", name));
+            for hint in [
+                "readOnlyHint",
+                "destructiveHint",
+                "idempotentHint",
+                "openWorldHint",
+            ] {
+                assert!(
+                    ann.get(hint).and_then(|v| v.as_bool()).is_some(),
+                    "tool '{}' missing boolean annotation '{}'",
+                    name,
+                    hint
+                );
+            }
+            assert_eq!(
+                ann["openWorldHint"], false,
+                "AmberVein tool '{}' is offline-only and must set openWorldHint=false",
+                name
+            );
+            match name {
+                "git" => {
+                    assert_eq!(ann["readOnlyHint"], true);
+                    assert_eq!(ann["destructiveHint"], false);
+                    assert_eq!(ann["idempotentHint"], true);
+                }
+                "review" | "stage" => {
+                    assert_eq!(ann["readOnlyHint"], false);
+                    assert_eq!(ann["destructiveHint"], false);
+                    assert_eq!(ann["idempotentHint"], false);
+                }
+                _ => {
+                    assert_eq!(ann["readOnlyHint"], false);
+                    assert_eq!(ann["destructiveHint"], true);
+                    assert_eq!(ann["idempotentHint"], false);
+                }
+            }
+        }
+
         // Verify exact advertised action enums across all 8 tools
         let expect_actions = |tool_name: &str, expected: &[&str]| {
             let t = arr

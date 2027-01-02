@@ -13,6 +13,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.1.1] - 2027-01-02
+
+Security dependency hardening and MCP protocol annotation compliance release for `ambervein-core`, `ambervein-cli`, and the Desktop Workbench.
+
+### Security & Dependencies
+- **Eliminated 8 transitive/direct dependency CVEs in `ambervein-core`**:
+  - Upgraded `zip` from `2.x` (`2.6.1`) to `9.x` (`9.10.1`), clearing 6 advisories (`GHSA-m665-v7pm-7grj`, `RUSTSEC-2026-0369`, `GHSA-q7v9-x93c-xqv3`, `RUSTSEC-2026-0367`, `GHSA-8hxf-qr8p-62x4`, `RUSTSEC-2026-0368`).
+  - Upgraded `quick-xml` from `0.37` (`0.37.5`) to `0.42` (`0.42.0`), clearing 2 DoS advisories (`RUSTSEC-2026-0194`, `RUSTSEC-2026-0195`).
+  - Adapted `crates/ambervein-core/src/office.rs` to `zip 9` (`Result`-checked entry names) and `quick-xml 0.42` (`xml10_content()`, `Attribute::normalized_value()`, and `Event::GeneralRef` entity/character-reference decoding) with regression tests.
+
+### Added — MCP Protocol Compliance
+- **Standard MCP `ToolAnnotations` across all 8 tools (`crates/ambervein-cli/src/mcp/schema.rs`)**:
+  - Declared explicit boolean `readOnlyHint`, `destructiveHint`, `idempotentHint`, and `openWorldHint` (`false` across all tools for 100% offline execution) on `project`, `vein`, `guardrail`, `git`, `todo`, `review`, `canvas`, and `stage` while preserving the 8-tool freeze and `<= 10,500 B` wire-size cap.
+  - Added full unit-test assertions covering all 4 annotation hints on every MCP tool.
+
+---
+
 ## [1.1.0] - 2027-01-01
 
 Major **Human-AI Cockpit & Zero-Cold-Start Day-0** release of **AmberVein** — shrinking MCP wire overhead by 71% (20 → 8 tools), unifying protection around a single `human_locked` lock (`Schema v3`), adding a `<15ms` offline Agent Context Graph that saves ~18% tokens on Day-0 with zero hand-written docs, and placing three white-box "Understand AI" windows at the center of the desktop workbench.

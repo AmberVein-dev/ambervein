@@ -1,6 +1,6 @@
 use crate::models::{SheetPreview, SlidePreview};
 use quick_xml::events::Event;
-use quick_xml::Reader;
+use quick_xml::{Reader, XmlVersion};
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
@@ -64,10 +64,24 @@ fn read_zip_xml_bounded<R: Read>(entry: R) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&bytes).to_string())
 }
 
-fn local_xml_name(raw: &[u8]) -> &[u8] {
-    match raw.iter().rposition(|&b| b == b':') {
+fn local_xml_name(raw: &str) -> &str {
+    match raw.rfind(':') {
         Some(idx) => &raw[idx + 1..],
         None => raw,
+    }
+}
+
+fn resolve_xml_general_ref(r: &quick_xml::events::BytesRef<'_>) -> Option<String> {
+    if let Ok(Some(ch)) = r.resolve_char_ref() {
+        return Some(ch.to_string());
+    }
+    match r.as_ref() {
+        "lt" => Some("<".to_string()),
+        "gt" => Some(">".to_string()),
+        "amp" => Some("&".to_string()),
+        "apos" => Some("'".to_string()),
+        "quot" => Some("\"".to_string()),
+        _ => None,
     }
 }
 
@@ -111,18 +125,24 @@ pub fn extract_docx_text(path: &Path) -> Result<String, String> {
         }
         match reader.read_event() {
             Ok(Event::Start(e)) => match local_xml_name(e.name().as_ref()) {
-                b"t" => in_text = true,
-                b"tab" => current_para.push('\t'),
-                b"br" => current_para.push('\n'),
+                "t" => in_text = true,
+                "tab" => current_para.push('\t'),
+                "br" => current_para.push('\n'),
                 _ => {}
             },
             Ok(Event::Empty(e)) => match local_xml_name(e.name().as_ref()) {
-                b"tab" => current_para.push('\t'),
-                b"br" | b"cr" => current_para.push('\n'),
+                "tab" => current_para.push('\t'),
+                "br" | "cr" => current_para.push('\n'),
                 _ => {}
             },
             Ok(Event::Text(e)) if in_text => {
-                if let Ok(t) = e.unescape() {
+                let t = e.xml10_content();
+                if current_para.len() < MAX_OFFICE_TOTAL_OUTPUT_BYTES.saturating_sub(total_bytes) {
+                    current_para.push_str(&t);
+                }
+            }
+            Ok(Event::GeneralRef(e)) if in_text => {
+                if let Some(t) = resolve_xml_general_ref(&e) {
                     if current_para.len() < MAX_OFFICE_TOTAL_OUTPUT_BYTES.saturating_sub(total_bytes)
                     {
                         current_para.push_str(&t);
@@ -131,12 +151,12 @@ pub fn extract_docx_text(path: &Path) -> Result<String, String> {
             }
             Ok(Event::CData(e)) if in_text => {
                 if current_para.len() < MAX_OFFICE_TOTAL_OUTPUT_BYTES.saturating_sub(total_bytes) {
-                    current_para.push_str(&String::from_utf8_lossy(e.as_ref()));
+                    current_para.push_str(e.as_ref());
                 }
             }
             Ok(Event::End(e)) => match local_xml_name(e.name().as_ref()) {
-                b"t" => in_text = false,
-                b"p" => {
+                "t" => in_text = false,
+                "p" => {
                     let trimmed = current_para.trim().to_string();
                     if !trimmed.is_empty() {
                         total_bytes = total_bytes.saturating_add(trimmed.len() + 2);
@@ -162,7 +182,10 @@ pub fn extract_pptx_slides(path: &Path) -> Result<Vec<SlidePreview>, String> {
     let mut slide_entries: Vec<(usize, String)> = Vec::new();
     for i in 0..archive.len() {
         if let Ok(entry) = archive.by_index(i) {
-            let name = entry.name().to_string();
+            let Ok(name) = entry.name() else {
+                continue;
+            };
+            let name = name.into_owned();
             if name.starts_with("ppt/slides/slide") && name.ends_with(".xml") {
                 let num_str = name
                     .trim_start_matches("ppt/slides/slide")
@@ -195,12 +218,18 @@ pub fn extract_pptx_slides(path: &Path) -> Result<Vec<SlidePreview>, String> {
             }
             match reader.read_event() {
                 Ok(Event::Start(e)) => {
-                    if local_xml_name(e.name().as_ref()) == b"t" {
+                    if local_xml_name(e.name().as_ref()) == "t" {
                         in_t = true;
                     }
                 }
                 Ok(Event::Text(e)) if in_t => {
-                    if let Ok(t) = e.unescape() {
+                    let t = e.xml10_content();
+                    if cur.len() < MAX_OFFICE_TOTAL_OUTPUT_BYTES.saturating_sub(total_bytes) {
+                        cur.push_str(&t);
+                    }
+                }
+                Ok(Event::GeneralRef(e)) if in_t => {
+                    if let Some(t) = resolve_xml_general_ref(&e) {
                         if cur.len() < MAX_OFFICE_TOTAL_OUTPUT_BYTES.saturating_sub(total_bytes) {
                             cur.push_str(&t);
                         }
@@ -208,12 +237,12 @@ pub fn extract_pptx_slides(path: &Path) -> Result<Vec<SlidePreview>, String> {
                 }
                 Ok(Event::CData(e)) if in_t => {
                     if cur.len() < MAX_OFFICE_TOTAL_OUTPUT_BYTES.saturating_sub(total_bytes) {
-                        cur.push_str(&String::from_utf8_lossy(e.as_ref()));
+                        cur.push_str(e.as_ref());
                     }
                 }
                 Ok(Event::End(e)) => match local_xml_name(e.name().as_ref()) {
-                    b"t" => in_t = false,
-                    b"p" => {
+                    "t" => in_t = false,
+                    "p" => {
                         let s = cur.trim().to_string();
                         if !s.is_empty() {
                             total_bytes = total_bytes.saturating_add(s.len());
@@ -245,11 +274,11 @@ fn read_xlsx_sheet_names(archive: &mut ZipArchive<File>) -> Vec<String> {
     loop {
         match reader.read_event() {
             Ok(Event::Empty(e)) | Ok(Event::Start(e))
-                if local_xml_name(e.name().as_ref()) == b"sheet" =>
+                if local_xml_name(e.name().as_ref()) == "sheet" =>
             {
                 for attr in e.attributes().flatten() {
-                    if local_xml_name(attr.key.as_ref()) == b"name" {
-                        if let Ok(val) = attr.unescape_value() {
+                    if local_xml_name(attr.key.as_ref()) == "name" {
+                        if let Ok(val) = attr.normalized_value(XmlVersion::Implicit1_0) {
                             names.push(val.to_string());
                         }
                     }
@@ -282,11 +311,17 @@ pub fn extract_xlsx_sheets(path: &Path) -> Result<Vec<SheetPreview>, String> {
                     break;
                 }
                 match reader.read_event() {
-                    Ok(Event::Start(e)) if local_xml_name(e.name().as_ref()) == b"t" => {
+                    Ok(Event::Start(e)) if local_xml_name(e.name().as_ref()) == "t" => {
                         in_t = true;
                     }
                     Ok(Event::Text(e)) if in_t => {
-                        if let Ok(t) = e.unescape() {
+                        let t = e.xml10_content();
+                        if cur.chars().count() <= MAX_XLSX_CELL_CHARS {
+                            cur.push_str(&t);
+                        }
+                    }
+                    Ok(Event::GeneralRef(e)) if in_t => {
+                        if let Some(t) = resolve_xml_general_ref(&e) {
                             if cur.chars().count() <= MAX_XLSX_CELL_CHARS {
                                 cur.push_str(&t);
                             }
@@ -294,13 +329,13 @@ pub fn extract_xlsx_sheets(path: &Path) -> Result<Vec<SheetPreview>, String> {
                     }
                     Ok(Event::CData(e)) if in_t => {
                         if cur.chars().count() <= MAX_XLSX_CELL_CHARS {
-                            cur.push_str(&String::from_utf8_lossy(e.as_ref()));
+                            cur.push_str(e.as_ref());
                         }
                     }
-                    Ok(Event::End(e)) if local_xml_name(e.name().as_ref()) == b"t" => {
+                    Ok(Event::End(e)) if local_xml_name(e.name().as_ref()) == "t" => {
                         in_t = false;
                     }
-                    Ok(Event::End(e)) if local_xml_name(e.name().as_ref()) == b"si" => {
+                    Ok(Event::End(e)) if local_xml_name(e.name().as_ref()) == "si" => {
                         let bounded = truncate_chars(&cur, MAX_XLSX_CELL_CHARS);
                         shared_strings_bytes = shared_strings_bytes.saturating_add(bounded.len());
                         shared_strings.push(bounded);
@@ -318,7 +353,10 @@ pub fn extract_xlsx_sheets(path: &Path) -> Result<Vec<SheetPreview>, String> {
     let mut sheet_entries: Vec<(usize, String)> = Vec::new();
     for i in 0..archive.len() {
         if let Ok(entry) = archive.by_index(i) {
-            let name = entry.name().to_string();
+            let Ok(name) = entry.name() else {
+                continue;
+            };
+            let name = name.into_owned();
             if name.starts_with("xl/worksheets/sheet") && name.ends_with(".xml") {
                 let num_str = name
                     .trim_start_matches("xl/worksheets/sheet")
@@ -359,30 +397,35 @@ pub fn extract_xlsx_sheets(path: &Path) -> Result<Vec<SheetPreview>, String> {
             }
             match reader.read_event() {
                 Ok(Event::Start(e)) => match local_xml_name(e.name().as_ref()) {
-                    b"row" => current_row.clear(),
-                    b"c" => {
+                    "row" => current_row.clear(),
+                    "c" => {
                         cell_type.clear();
                         cell_col = None;
                         val_buf.clear();
                         for attr in e.attributes().flatten() {
                             match local_xml_name(attr.key.as_ref()) {
-                                b"t" => {
-                                    cell_type = String::from_utf8_lossy(&attr.value).to_string();
+                                "t" => {
+                                    cell_type = attr.value.into_owned();
                                 }
-                                b"r" => {
-                                    let r = String::from_utf8_lossy(&attr.value);
-                                    cell_col = parse_xlsx_col_index(&r);
+                                "r" => {
+                                    cell_col = parse_xlsx_col_index(attr.value.as_ref());
                                 }
                                 _ => {}
                             }
                         }
                     }
-                    b"v" => in_v = true,
-                    b"t" => in_t = true,
+                    "v" => in_v = true,
+                    "t" => in_t = true,
                     _ => {}
                 },
                 Ok(Event::Text(e)) if in_v || in_t => {
-                    if let Ok(t) = e.unescape() {
+                    let t = e.xml10_content();
+                    if val_buf.chars().count() <= MAX_XLSX_CELL_CHARS {
+                        val_buf.push_str(&t);
+                    }
+                }
+                Ok(Event::GeneralRef(e)) if in_v || in_t => {
+                    if let Some(t) = resolve_xml_general_ref(&e) {
                         if val_buf.chars().count() <= MAX_XLSX_CELL_CHARS {
                             val_buf.push_str(&t);
                         }
@@ -390,13 +433,13 @@ pub fn extract_xlsx_sheets(path: &Path) -> Result<Vec<SheetPreview>, String> {
                 }
                 Ok(Event::CData(e)) if in_v || in_t => {
                     if val_buf.chars().count() <= MAX_XLSX_CELL_CHARS {
-                        val_buf.push_str(&String::from_utf8_lossy(e.as_ref()));
+                        val_buf.push_str(e.as_ref());
                     }
                 }
                 Ok(Event::End(e)) => match local_xml_name(e.name().as_ref()) {
-                    b"v" => in_v = false,
-                    b"t" => in_t = false,
-                    b"c" => {
+                    "v" => in_v = false,
+                    "t" => in_t = false,
+                    "c" => {
                         let resolved_raw = if cell_type == "s" {
                             val_buf
                                 .trim()
@@ -441,7 +484,7 @@ pub fn extract_xlsx_sheets(path: &Path) -> Result<Vec<SheetPreview>, String> {
                         }
                         val_buf.clear();
                     }
-                    b"row" => {
+                    "row" => {
                         if !current_row.is_empty() && rows.len() < MAX_XLSX_ROWS {
                             rows.push(std::mem::take(&mut current_row));
                         } else {
@@ -626,5 +669,39 @@ mod tests {
             "worksheet total bytes must stay within 2 MiB budget, got {}",
             total_bytes
         );
+    }
+
+    #[test]
+    fn extract_docx_text_decodes_xml_entities_and_char_refs() {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+        use zip::ZipWriter;
+
+        let tmp = std::env::temp_dir().join(format!(
+            "ambervein_docx_entities_{}.docx",
+            uuid::Uuid::new_v4()
+        ));
+        {
+            let f = File::create(&tmp).unwrap();
+            let mut zw = ZipWriter::new(f);
+            let opts = SimpleFileOptions::default();
+
+            zw.start_file("word/document.xml", opts).unwrap();
+            zw.write_all(
+                br#"<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p><w:r><w:t>A &amp; B &lt;C&gt; &quot;&#x4E2D;&#25991;&quot;</w:t></w:r></w:p>
+  </w:body>
+</w:document>"#,
+            )
+            .unwrap();
+            zw.finish().unwrap();
+        }
+
+        let text = extract_docx_text(&tmp).unwrap();
+        let _ = std::fs::remove_file(&tmp);
+
+        assert_eq!(text, "A & B <C> \"中文\"");
     }
 }

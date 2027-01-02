@@ -44,11 +44,21 @@ fn vein_node_schema(depth: usize) -> Value {
     })
 }
 
+fn tool_annotations(read_only: bool, destructive: bool, idempotent: bool) -> Value {
+    json!({
+        "readOnlyHint": read_only,
+        "destructiveHint": destructive,
+        "idempotentHint": idempotent,
+        "openWorldHint": false
+    })
+}
+
 pub(super) fn tool_definitions() -> Value {
     json!([
         {
             "name": "project",
             "description": "Projects & files: `list`, `get` (default compact; injects cold_start_canvas_sop if unorganized), `create`, `set_settings` (`alias_language`), `scan`, `read_file` (text/code/office/PDF preview), `doctor` (hygiene), or `purge_orphans` (logical only).",
+            "annotations": tool_annotations(false, true, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -75,6 +85,7 @@ pub(super) fn tool_definitions() -> Value {
         {
             "name": "vein",
             "description": "File/symbol-level code causal chains (for macro module skeleton/notes/colors/triage/milestones use `canvas`). Layouts: logic|bilateral|vertical_axis|horizontal_axis|fishbone; perspective: flow|data|deps. Actions: list|get|add|update|delete|match|impact.",
+            "annotations": tool_annotations(false, true, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -125,6 +136,7 @@ pub(super) fn tool_definitions() -> Value {
         {
             "name": "guardrail",
             "description": "Architecture Guardrails (sole human_locked boundary; AI proposes/drafts/audits only, never locks/approves/edits locked). Unprotected modules are exploration zones.",
+            "annotations": tool_annotations(false, true, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -158,6 +170,7 @@ pub(super) fn tool_definitions() -> Value {
         {
             "name": "git",
             "description": "Read-only Git: `status` (with guardrails & doc_drift), `file_diff`, `log`, or `commit_diff`.",
+            "annotations": tool_annotations(true, false, true),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -176,6 +189,7 @@ pub(super) fn tool_definitions() -> Value {
         {
             "name": "todo",
             "description": "Task Board & Mission Board: `get` (low-token handoff), `add`, `update`, `delete`, `list_claimable`, atomic `claim`, or `release`. Pass '' to clear strings, [] to clear arrays.",
+            "annotations": tool_annotations(false, true, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -213,6 +227,7 @@ pub(super) fn tool_definitions() -> Value {
         {
             "name": "review",
             "description": "Living `plan` & finalized `final` reviews: `list` (summaries, default limit=20), `get`, `add`, or `update` (promote/amend).",
+            "annotations": tool_annotations(false, false, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -239,6 +254,7 @@ pub(super) fn tool_definitions() -> Value {
         {
             "name": "canvas",
             "description": "Logical Vein Map overlay only (never mutates disk). Macro module skeleton, node notes/colors/stage bindings, multimodal triage/finals, convergence milestones, and focused views (for file/symbol causal chains use `vein`).",
+            "annotations": tool_annotations(false, true, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -287,6 +303,7 @@ pub(super) fn tool_definitions() -> Value {
         {
             "name": "stage",
             "description": "Business stages: `add` or `update` progress (0-100) and status. Pass '' for start_date/due_date to clear.",
+            "annotations": tool_annotations(false, false, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
